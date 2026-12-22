@@ -1,0 +1,919 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Activity,
+  Aperture,
+  BarChart3,
+  Calendar,
+  CloudUpload,
+  Cpu,
+  Database,
+  Download,
+  ExternalLink,
+  FolderSync,
+  HardDrive,
+  Image as ImageIcon,
+  Layers,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Settings,
+  Square,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { motion } from "motion/react";
+import {
+  adminApi,
+  resolveApiUrl,
+  type AdminEvent,
+  type AdminOverviewResponse,
+} from "@/lib/api";
+
+type NavSection =
+  | "overview"
+  | "events"
+  | "library"
+  | "index"
+  | "jobs"
+  | "guests"
+  | "downloads"
+  | "storage"
+  | "health"
+  | "settings";
+
+const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof LayoutDashboard }> = [
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "events", label: "Events", icon: Calendar },
+  { id: "library", label: "Photo Library", icon: ImageIcon },
+  { id: "index", label: "Face Index", icon: Layers },
+  { id: "jobs", label: "Indexing Jobs", icon: Cpu },
+  { id: "guests", label: "Guest Activity", icon: Users },
+  { id: "downloads", label: "Downloads", icon: Download },
+  { id: "storage", label: "Storage", icon: HardDrive },
+  { id: "health", label: "System Health", icon: Activity },
+  { id: "settings", label: "Settings", icon: Settings },
+];
+
+export function AdminDashboard() {
+  const [token, setToken] = useState<string>("");
+  const [username, setUsername] = useState("admin");
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [section, setSection] = useState<NavSection>("overview");
+  const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
+  const [events, setEvents] = useState<AdminEvent[]>([]);
+  const [selectedEventId, setSelectedEventId] = useState<string>("");
+  const [banner, setBanner] = useState<string | null>(null);
+
+  // Create event form
+  const [newEvtName, setNewEvtName] = useState("");
+  const [newEvtSlug, setNewEvtSlug] = useState("");
+  const [newEvtDate, setNewEvtDate] = useState("2026-12-23");
+  const [newEvtFolder, setNewEvtFolder] = useState("");
+
+  // Library state
+  const [photos, setPhotos] = useState<
+    Array<{
+      id: string;
+      original_filename: string;
+      width: number;
+      height: number;
+      file_size: number;
+      indexing_status: string;
+      face_count: number;
+      error_message?: string;
+      thumbnail_url?: string | null;
+    }>
+  >([]);
+  const [photoCounts, setPhotoCounts] = useState<Record<string, number>>({});
+  const [photoFilter, setPhotoFilter] = useState("all");
+  const [photoSearch, setPhotoSearch] = useState("");
+
+  // Indexer state
+  const [indexFolder, setIndexFolder] = useState("");
+  const [indexProgress, setIndexProgress] = useState<Record<string, any> | null>(null);
+  const [indexVersions, setIndexVersions] = useState<
+    Array<{
+      id: string;
+      version: string;
+      checksum: string;
+      model_version: string;
+      face_count: number;
+      created_at: string;
+      status: string;
+    }>
+  >([]);
+  const [systemHealth, setSystemHealth] = useState<Record<string, any> | null>(null);
+
+  // Settings form
+  const [thresholdInput, setThresholdInput] = useState(0.42);
+  const [retentionInput, setRetentionInput] = useState(720);
+
+  useEffect(() => {
+    const saved = window.sessionStorage.getItem("eventsnap_admin_token");
+    if (saved) setToken(saved);
+  }, []);
+
+  const activeEvent = events.find((e) => e.id === selectedEventId) || overview?.active_event || null;
+
+  const refreshAll = useCallback(async () => {
+    if (!token) return;
+    try {
+      const [evts, ov, hlth] = await Promise.all([
+        adminApi.listEvents(token),
+        adminApi.overview(token, selectedEventId || undefined),
+        adminApi.health(token),
+      ]);
+      setEvents(evts);
+      setOverview(ov);
+      setSystemHealth(hlth);
+
+      const eid = selectedEventId || ov.active_event?.id || evts[0]?.id || "";
+      if (eid && !selectedEventId) setSelectedEventId(eid);
+      if (eid) {
+        const currentEvt = evts.find((e) => e.id === eid);
+        if (currentEvt) {
+          setThresholdInput(currentEvt.similarity_threshold);
+          setRetentionInput(currentEvt.retention_hours);
+          if (!indexFolder && currentEvt.source_ref) setIndexFolder(currentEvt.source_ref);
+        }
+        const [lib, vers, prog] = await Promise.all([
+          adminApi.listPhotos(token, eid, photoFilter, photoSearch),
+          adminApi.listIndexVersions(token, eid),
+          adminApi.indexProgress(token, eid),
+        ]);
+        setPhotos(lib.items);
+        setPhotoCounts(lib.counts);
+        setIndexVersions(vers);
+        setIndexProgress(prog);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to load admin telemetry";
+      if (msg.toLowerCase().includes("401") || msg.toLowerCase().includes("expired")) {
+        window.sessionStorage.removeItem("eventsnap_admin_token");
+        setToken("");
+      }
+      setBanner(msg);
+    }
+  }, [token, selectedEventId, photoFilter, photoSearch, indexFolder]);
+
+  useEffect(() => {
+    refreshAll();
+  }, [refreshAll]);
+
+  // Poll indexing progress while running
+  useEffect(() => {
+    if (!token || !selectedEventId) return;
+    if (indexProgress?.status !== "running" && indexProgress?.status !== "paused") return;
+    const timer = setInterval(() => {
+      adminApi.indexProgress(token, selectedEventId).then(setIndexProgress).catch(() => {});
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [token, selectedEventId, indexProgress?.status]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    try {
+      const res = await adminApi.login(username, password);
+      window.sessionStorage.setItem("eventsnap_admin_token", res.token);
+      setToken(res.token);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Login failed");
+    }
+  };
+
+  if (!token) {
+    return (
+      <div className="min-h-screen bg-[#090a0f] text-white flex items-center justify-center p-5 editorial-aura">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-md hairline-card rounded-3xl p-8"
+        >
+          <div className="flex items-center gap-3 mb-6">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 border border-indigo-400/25 text-indigo-300">
+              <Lock className="h-5 w-5" />
+            </span>
+            <div>
+              <h1 className="text-xl font-semibold">MY SNAP Admin Studio</h1>
+              <p className="text-xs text-slate-400">Protected photographer &amp; ops workspace</p>
+            </div>
+          </div>
+
+          {authError && (
+            <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+              {authError}
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs text-slate-400 mb-1.5">Username</label>
+              <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5 text-sm text-white focus:border-indigo-400 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1.5">Password</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter EVENTSNAP_ADMIN_PASSWORD"
+                className="w-full rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5 text-sm text-white focus:border-indigo-400 focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full rounded-full bg-indigo-500 py-3 text-sm font-semibold text-white hover:bg-indigo-400 transition cursor-pointer"
+            >
+              Sign In to Studio
+            </button>
+          </form>
+
+          <div className="mt-6 pt-5 border-t border-white/[0.06] flex justify-between text-xs text-slate-500">
+            <Link href="/" className="hover:text-slate-300">
+              ← Back to MY SNAP
+            </Link>
+            <span>RBAC JWT Auth</span>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
+
+  const m = overview?.metrics;
+  const maxTimeline = Math.max(1, ...(m?.search_timeline.map((t) => t.searches) || [1]));
+
+  return (
+    <div className="min-h-screen bg-[#090a0f] text-white flex">
+      {/* COMPACT SIDEBAR */}
+      <aside className="w-64 shrink-0 border-r border-white/[0.07] bg-[#0c0e14] flex flex-col justify-between p-4 hidden md:flex">
+        <div>
+          <Link href="/" className="flex items-center gap-2.5 px-2 py-2 mb-6">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-blue-600 text-white">
+              <Aperture className="h-4 w-4" />
+            </span>
+            <div>
+              <div className="text-sm font-semibold leading-none">MY SNAP</div>
+              <div className="text-[11px] text-indigo-400 mt-1">Admin Studio</div>
+            </div>
+          </Link>
+
+          <nav className="space-y-1">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSection(item.id)}
+                  className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? "bg-indigo-500/15 text-white border border-indigo-400/25"
+                      : "text-slate-400 hover:text-white hover:bg-white/[0.04]"
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 ${active ? "text-indigo-400" : "text-slate-500"}`} />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="space-y-2 border-t border-white/[0.07] pt-4">
+          <button
+            type="button"
+            onClick={() => {
+              window.sessionStorage.removeItem("eventsnap_admin_token");
+              setToken("");
+            }}
+            className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign Out
+          </button>
+        </div>
+      </aside>
+
+      {/* MAIN WORKSPACE */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar */}
+        <header className="h-16 border-b border-white/[0.07] bg-[#0c0e14]/70 backdrop-blur px-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <select
+              value={selectedEventId}
+              onChange={(e) => setSelectedEventId(e.target.value)}
+              className="rounded-lg border border-white/10 bg-[#141722] px-3 py-1.5 text-xs text-white focus:outline-none"
+            >
+              {events.length === 0 && <option value="">No events yet</option>}
+              {events.map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  {ev.name} ({ev.status})
+                </option>
+              ))}
+            </select>
+            {activeEvent && (
+              <Link
+                href={`/events/${activeEvent.slug}`}
+                target="_blank"
+                className="hidden sm:inline-flex items-center gap-1 text-xs text-indigo-300 hover:text-indigo-200"
+              >
+                Guest URL <ExternalLink className="h-3 w-3" />
+              </Link>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={refreshAll}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.08] cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </button>
+          </div>
+        </header>
+
+        {/* Mobile Nav Tabs */}
+        <div className="flex md:hidden overflow-x-auto gap-2 px-4 py-2 border-b border-white/[0.07]">
+          {NAV_ITEMS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSection(item.id)}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs ${
+                section === item.id ? "bg-indigo-500 text-white" : "bg-white/5 text-slate-400"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <main className="flex-1 p-6 sm:p-8 space-y-6 overflow-y-auto">
+          {banner && (
+            <div className="rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-4 py-3 text-xs text-indigo-200 flex justify-between items-center">
+              <span>{banner}</span>
+              <button type="button" onClick={() => setBanner(null)} className="cursor-pointer">
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {/* OVERVIEW */}
+          {section === "overview" && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="text-2xl font-semibold">Operational Overview</h1>
+                <p className="text-xs text-slate-400 mt-1">
+                  Live metrics directly from SQLite/DynamoDB metadata and search worker telemetry.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {[
+                  { label: "Total Photographs", val: (m?.total_photos ?? 0).toLocaleString(), sub: `${m?.indexed_photos ?? 0} indexed` },
+                  { label: "Detected Faces", val: (m?.indexed_faces ?? 0).toLocaleString(), sub: `${m?.failed_photos ?? 0} failed images` },
+                  { label: "Guest Searches", val: (m?.total_searches ?? 0).toLocaleString(), sub: `${m?.successful_matches ?? 0} matched` },
+                  { label: "Total Downloads", val: (m?.total_downloads ?? 0).toLocaleString(), sub: `${((m?.storage_bytes ?? 0) / (1024 * 1024)).toFixed(1)} MB stored` },
+                ].map((kpi) => (
+                  <div key={kpi.label} className="hairline-card rounded-2xl p-5">
+                    <div className="text-xs text-slate-400">{kpi.label}</div>
+                    <div className="text-2xl font-semibold font-mono text-white mt-2">{kpi.val}</div>
+                    <div className="text-[11px] text-indigo-300/80 mt-1">{kpi.sub}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Search Activity Chart */}
+                <div className="lg:col-span-8 hairline-card rounded-2xl p-6">
+                  <div className="flex items-center justify-between mb-6">
+                    <div>
+                      <h2 className="text-sm font-semibold">Guest Search Activity</h2>
+                      <p className="text-xs text-slate-400">Hourly searches vs. positive matches</p>
+                    </div>
+                    <BarChart3 className="h-4 w-4 text-indigo-400" />
+                  </div>
+                  {!m || m.search_timeline.length === 0 ? (
+                    <div className="h-44 flex items-center justify-center text-xs text-slate-500 border border-dashed border-white/10 rounded-xl">
+                      No guest search jobs recorded for this event yet.
+                    </div>
+                  ) : (
+                    <div className="h-44 flex items-end gap-2 pt-4">
+                      {m.search_timeline.map((pt) => (
+                        <div key={pt.bucket} className="flex-1 flex flex-col items-center gap-1.5">
+                          <div className="w-full flex items-end justify-center gap-1 h-32">
+                            <div
+                              style={{ height: `${Math.max(8, (pt.searches / maxTimeline) * 100)}%` }}
+                              className="w-3 rounded-t bg-indigo-500/70"
+                              title={`Searches: ${pt.searches}`}
+                            />
+                            <div
+                              style={{ height: `${Math.max(4, (pt.matches / maxTimeline) * 100)}%` }}
+                              className="w-3 rounded-t bg-emerald-400/80"
+                              title={`Matches: ${pt.matches}`}
+                            />
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-500">
+                            {pt.bucket.slice(-2)}h
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* System & Audit Feed */}
+                <div className="lg:col-span-4 hairline-card rounded-2xl p-6 space-y-4">
+                  <h2 className="text-sm font-semibold">Recent Audit Activity</h2>
+                  <div className="space-y-3 max-h-52 overflow-y-auto pr-1">
+                    {(overview?.recent_activity || []).length === 0 ? (
+                      <p className="text-xs text-slate-500">No audit entries yet.</p>
+                    ) : (
+                      overview?.recent_activity.map((a) => (
+                        <div key={a.id} className="border-b border-white/[0.06] pb-2.5 text-xs">
+                          <div className="flex justify-between text-slate-200 font-medium">
+                            <span>{a.action}</span>
+                            <span className="font-mono text-[10px] text-slate-500">{a.actor_type}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate mt-0.5">{a.details_json}</div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* EVENTS */}
+          {section === "events" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-5 hairline-card rounded-2xl p-6">
+                <h2 className="text-base font-semibold mb-4">Create New Event</h2>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      const created = await adminApi.createEvent(token, {
+                        name: newEvtName,
+                        slug: newEvtSlug,
+                        event_date: newEvtDate,
+                        source_type: "local",
+                        source_ref: newEvtFolder || undefined,
+                      });
+                      setSelectedEventId(created.id);
+                      setNewEvtName("");
+                      setNewEvtSlug("");
+                      setBanner(`Created event "${created.name}"`);
+                      await refreshAll();
+                    } catch (err) {
+                      setBanner(err instanceof Error ? err.message : "Failed to create event");
+                    }
+                  }}
+                  className="space-y-3"
+                >
+                  <input
+                    required
+                    placeholder="Event Name (e.g. Mumbai Design Gala)"
+                    value={newEvtName}
+                    onChange={(e) => setNewEvtName(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm"
+                  />
+                  <input
+                    required
+                    placeholder="URL Slug (e.g. mumbai-gala-2026)"
+                    value={newEvtSlug}
+                    onChange={(e) => setNewEvtSlug(e.target.value.toLowerCase().replace(/\s+/g, "-"))}
+                    className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm font-mono"
+                  />
+                  <input
+                    required
+                    type="date"
+                    value={newEvtDate}
+                    onChange={(e) => setNewEvtDate(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm"
+                  />
+                  <input
+                    placeholder="Local Photo Folder Path (optional)"
+                    value={newEvtFolder}
+                    onChange={(e) => setNewEvtFolder(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm font-mono"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full rounded-full bg-indigo-500 py-2.5 text-sm font-semibold text-white hover:bg-indigo-400 cursor-pointer"
+                  >
+                    Create Event
+                  </button>
+                </form>
+              </div>
+
+              <div className="lg:col-span-7 hairline-card rounded-2xl p-6 space-y-4">
+                <h2 className="text-base font-semibold">Managed Events</h2>
+                <div className="space-y-3">
+                  {events.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="rounded-xl border border-white/[0.08] bg-black/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div>
+                        <div className="font-semibold text-white">{ev.name}</div>
+                        <div className="text-xs text-slate-400 font-mono mt-1">
+                          /{ev.slug} • {ev.photo_count} photos • {ev.indexed_face_count} faces •{" "}
+                          {ev.index_version || "unindexed"}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await adminApi.syncCloud(token, ev.id);
+                            setBanner(`Synced ${res.uploaded_originals} originals, active index ${res.index_version}`);
+                            refreshAll();
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3.5 py-1.5 text-xs text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                        >
+                          <CloudUpload className="h-3.5 w-3.5" />
+                          Sync Cloud
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* INDEXING JOBS */}
+          {section === "jobs" && activeEvent && (
+            <div className="space-y-6">
+              <div className="hairline-card rounded-2xl p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-lg font-semibold">Local Indexing Pipeline</h2>
+                    <p className="text-xs text-slate-400">
+                      Model: <span className="font-mono text-indigo-300">{indexProgress?.model_version}</span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await adminApi.startIndexing(token, activeEvent.id, indexFolder);
+                          setBanner("Indexing started");
+                          refreshAll();
+                        } catch (err) {
+                          setBanner(err instanceof Error ? err.message : "Failed to start");
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-400 cursor-pointer"
+                    >
+                      <Play className="h-3.5 w-3.5" /> Start
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => adminApi.pauseIndexing(token, activeEvent.id).then(refreshAll)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-xs text-slate-200 hover:bg-white/5 cursor-pointer"
+                    >
+                      <Pause className="h-3.5 w-3.5" /> Pause
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => adminApi.resumeIndexing(token, activeEvent.id).then(refreshAll)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-xs text-slate-200 hover:bg-white/5 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" /> Resume
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => adminApi.cancelIndexing(token, activeEvent.id).then(refreshAll)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs text-rose-200 hover:bg-rose-500/20 cursor-pointer"
+                    >
+                      <Square className="h-3.5 w-3.5" /> Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => adminApi.retryFailed(token, activeEvent.id).then(refreshAll)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200 cursor-pointer"
+                    >
+                      Retry Failed
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1.5">Local Event Folder Path</label>
+                  <input
+                    value={indexFolder}
+                    onChange={(e) => setIndexFolder(e.target.value)}
+                    placeholder="D:\Events\Gala2026\Originals"
+                    className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm font-mono"
+                  />
+                </div>
+
+                {/* Progress bar */}
+                <div>
+                  <div className="flex justify-between text-xs font-mono mb-2">
+                    <span className="text-indigo-300 uppercase">{indexProgress?.status || "idle"}</span>
+                    <span>
+                      {indexProgress?.processed_images ?? 0} / {indexProgress?.total_discovered ?? 0} images
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                    <motion.div
+                      className="h-full bg-gradient-to-r from-indigo-500 to-blue-400"
+                      animate={{
+                        width: `${Math.min(
+                          100,
+                          ((indexProgress?.processed_images ?? 0) /
+                            Math.max(1, indexProgress?.total_discovered ?? 1)) *
+                            100
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+                  <div className="rounded-xl bg-black/30 p-3 border border-white/[0.06]">
+                    <div className="text-slate-500">Speed</div>
+                    <div className="text-white text-sm mt-1">{indexProgress?.images_per_sec ?? 0} img/s</div>
+                  </div>
+                  <div className="rounded-xl bg-black/30 p-3 border border-white/[0.06]">
+                    <div className="text-slate-500">Detected Faces</div>
+                    <div className="text-white text-sm mt-1">{indexProgress?.detected_faces ?? 0}</div>
+                  </div>
+                  <div className="rounded-xl bg-black/30 p-3 border border-white/[0.06]">
+                    <div className="text-slate-500">RAM / CPU</div>
+                    <div className="text-white text-sm mt-1">
+                      {indexProgress?.ram_used_mb ?? 0} MB / {indexProgress?.cpu_percent ?? 0}%
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-black/30 p-3 border border-white/[0.06]">
+                    <div className="text-slate-500">Skipped / Failed</div>
+                    <div className="text-white text-sm mt-1">
+                      {indexProgress?.skipped_images ?? 0} / {indexProgress?.failed_images ?? 0}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* PHOTO LIBRARY */}
+          {section === "library" && activeEvent && (
+            <div className="space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <Search className="h-3.5 w-3.5 text-slate-500 absolute left-3 top-2.5" />
+                    <input
+                      value={photoSearch}
+                      onChange={(e) => setPhotoSearch(e.target.value)}
+                      placeholder="Filter filename..."
+                      className="rounded-xl border border-white/10 bg-[#12151f] pl-8 pr-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <select
+                    value={photoFilter}
+                    onChange={(e) => setPhotoFilter(e.target.value)}
+                    className="rounded-xl border border-white/10 bg-[#12151f] px-3 py-2 text-xs text-white"
+                  >
+                    <option value="all">All ({photoCounts.total ?? 0})</option>
+                    <option value="indexed">Indexed ({photoCounts.indexed ?? 0})</option>
+                    <option value="failed">Failed ({photoCounts.failed ?? 0})</option>
+                    <option value="pending">Pending ({photoCounts.pending ?? 0})</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                {photos.map((p) => (
+                  <div key={p.id} className="hairline-card rounded-xl overflow-hidden flex flex-col">
+                    <div className="aspect-[4/3] bg-black/50 relative">
+                      {p.thumbnail_url ? (
+                        <img
+                          src={resolveApiUrl(p.thumbnail_url)}
+                          alt={p.original_filename}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="h-full flex items-center justify-center text-xs text-slate-600">
+                          No preview
+                        </div>
+                      )}
+                      <span className="absolute top-2 right-2 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-mono text-indigo-300">
+                        {p.face_count} faces
+                      </span>
+                    </div>
+                    <div className="p-3 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="truncate text-white font-medium">{p.original_filename}</div>
+                        <div className="text-[10px] text-slate-500 font-mono">
+                          {p.indexing_status} • {p.width}×{p.height}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await adminApi.deletePhoto(token, activeEvent.id, p.id);
+                          refreshAll();
+                        }}
+                        title="Delete photo"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* FACE INDEX */}
+          {section === "index" && activeEvent && (
+            <div className="hairline-card rounded-2xl p-6 space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold">FAISS Vector Index Versions</h2>
+                  <p className="text-xs text-slate-400">
+                    Active version: <span className="font-mono text-indigo-300">{activeEvent.index_version || "None"}</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await adminApi.rebuildIndex(token, activeEvent.id);
+                    setBanner(`Rebuilt index ${res.index_version} (${res.rebuilt_faces} faces)`);
+                    refreshAll();
+                  }}
+                  className="inline-flex items-center gap-2 rounded-full bg-indigo-500 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-400 cursor-pointer"
+                >
+                  <FolderSync className="h-3.5 w-3.5" />
+                  Rebuild &amp; Publish Index
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="text-slate-500 border-b border-white/[0.07]">
+                    <tr>
+                      <th className="py-2.5 pr-4">Version</th>
+                      <th className="py-2.5 pr-4">Model</th>
+                      <th className="py-2.5 pr-4">Faces</th>
+                      <th className="py-2.5 pr-4">SHA-256</th>
+                      <th className="py-2.5 pr-4">Status</th>
+                      <th className="py-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.05] font-mono">
+                    {indexVersions.map((v) => (
+                      <tr key={v.id}>
+                        <td className="py-3 pr-4 text-white">{v.version}</td>
+                        <td className="py-3 pr-4 text-slate-400">{v.model_version}</td>
+                        <td className="py-3 pr-4 text-slate-300">{v.face_count}</td>
+                        <td className="py-3 pr-4 text-slate-500">{v.checksum.slice(0, 14)}...</td>
+                        <td className="py-3 pr-4">
+                          <span className={v.status === "active" ? "text-emerald-400" : "text-slate-400"}>
+                            {v.status}
+                          </span>
+                        </td>
+                        <td className="py-3 text-right">
+                          {v.status !== "active" && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                adminApi
+                                  .activateIndexVersion(token, activeEvent.id, v.version)
+                                  .then(refreshAll)
+                              }
+                              className="rounded-full border border-indigo-400/30 px-3 py-1 text-[11px] text-indigo-300 hover:bg-indigo-500/15 cursor-pointer"
+                            >
+                              Activate / Rollback
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* GUEST ACTIVITY / DOWNLOADS / STORAGE */}
+          {(section === "guests" || section === "downloads" || section === "storage") && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div className="hairline-card rounded-2xl p-6">
+                <div className="text-xs text-slate-400">Guest Sessions</div>
+                <div className="text-3xl font-mono font-semibold mt-2">{m?.guest_sessions ?? 0}</div>
+                <p className="text-xs text-slate-500 mt-2">Short-lived consent-verified tokens</p>
+              </div>
+              <div className="hairline-card rounded-2xl p-6">
+                <div className="text-xs text-slate-400">Avg Search Latency</div>
+                <div className="text-3xl font-mono font-semibold mt-2">
+                  {m?.avg_search_latency_ms ?? 0} ms
+                </div>
+                <p className="text-xs text-slate-500 mt-2">
+                  Queue backlog: {m?.queue_backlog ?? 0} • No-match: {m?.no_match_searches ?? 0}
+                </p>
+              </div>
+              <div className="hairline-card rounded-2xl p-6">
+                <div className="text-xs text-slate-400">Originals Stored &amp; Downloaded</div>
+                <div className="text-3xl font-mono font-semibold mt-2">
+                  {((m?.storage_bytes ?? 0) / (1024 * 1024)).toFixed(1)} MB
+                </div>
+                <p className="text-xs text-slate-500 mt-2">
+                  {m?.total_downloads ?? 0} authorized original/ZIP downloads
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* SYSTEM HEALTH */}
+          {section === "health" && (
+            <div className="hairline-card rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2">
+                <Database className="h-4 w-4 text-indigo-400" />
+                <h2 className="text-base font-semibold">Infrastructure &amp; Worker Telemetry</h2>
+              </div>
+              <pre className="rounded-xl bg-black/50 border border-white/[0.06] p-4 text-xs font-mono text-slate-300 overflow-x-auto">
+                {JSON.stringify(systemHealth, null, 2)}
+              </pre>
+            </div>
+          )}
+
+          {/* SETTINGS */}
+          {section === "settings" && activeEvent && (
+            <div className="hairline-card rounded-2xl p-6 max-w-xl space-y-5">
+              <h2 className="text-base font-semibold">Recognition &amp; Retention Settings</h2>
+              <div>
+                <label className="block text-xs text-slate-400 mb-2">
+                  Cosine Similarity Threshold ({thresholdInput.toFixed(2)})
+                </label>
+                <input
+                  type="range"
+                  min={0.25}
+                  max={0.75}
+                  step={0.01}
+                  value={thresholdInput}
+                  onChange={(e) => setThresholdInput(parseFloat(e.target.value))}
+                  className="w-full accent-indigo-500"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Lower values increase recall; higher values reduce false positives. Calibrate via CLI before event launch.
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1.5">Event Retention (Hours)</label>
+                <input
+                  type="number"
+                  min={24}
+                  max={8760}
+                  value={retentionInput}
+                  onChange={(e) => setRetentionInput(parseInt(e.target.value, 10) || 720)}
+                  className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2 text-sm font-mono"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await adminApi.updateEvent(token, activeEvent.id, {
+                    similarity_threshold: thresholdInput,
+                    retention_hours: retentionInput,
+                  });
+                  setBanner("Event settings saved");
+                  refreshAll();
+                }}
+                className="rounded-full bg-indigo-500 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-400 cursor-pointer"
+              >
+                Save Settings
+              </button>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

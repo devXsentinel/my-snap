@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "my-snap"
+version = "0.1.0"
+description = "MY SNAP — Local-first hybrid AI event photography face discovery platform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "python-multipart>=0.0.12",
+    "PyJWT>=2.9.0",
+    "cryptography>=43.0.0",
+    "numpy>=1.26.0,<2.0.0",
+    "opencv-python>=4.10.0",
+    "Pillow>=10.4.0",
+    "faiss-cpu>=1.9.0",
+    "onnxruntime-gpu>=1.19.0; platform_system == 'Windows' or platform_system == 'Linux'",
+    "httpx>=0.27.0",
+    "boto3>=1.35.0",
+    "google-api-python-client>=2.150.0",
+    "google-auth-oauthlib>=1.2.0",
+    "psutil>=6.0.0",
+    "nvidia-ml-py>=12.560.0",
+    "typer>=0.12.0",
+    "rich>=13.9.0",
+    "customtkinter>=5.2.2",
+    "huggingface-hub>=0.26.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.7.0",
+]
+
+[project.scripts]
+eventsnap-indexer = "services.local_indexer.cli:app"
+eventsnap-api = "services.api.main:run"
+eventsnap-worker = "services.search_worker.worker:main"
+
+[tool.setuptools.packages.find]
+include = ["packages*", "services*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+pythonpath = ["."]
