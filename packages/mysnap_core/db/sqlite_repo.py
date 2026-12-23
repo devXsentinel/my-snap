@@ -9,13 +9,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from packages.mysnap_core.db.base import MetadataStore
 from packages.mysnap_core.db.migrations import run_sqlite_migrations
 from packages.mysnap_core.db.models import (
     AuditLogEntry,
-    BoundingBox,
-    DownloadJob,
-    DownloadJobStatus,
     Event,
     EventStatus,
     Face,
@@ -44,7 +40,7 @@ def _parse_dt(val: Optional[str]) -> Optional[datetime]:
     return datetime.fromisoformat(val)
 
 
-class SQLiteMetadataStore(MetadataStore):
+class SQLiteMetadataStore:
     """Thread-safe SQLite metadata store using WAL mode and explicit migrations."""
 
     def __init__(self, db_path: Path | str) -> None:
@@ -106,24 +102,6 @@ class SQLiteMetadataStore(MetadataStore):
             error_message=row["error_message"],
             created_at=_parse_dt(row["created_at"]) or utc_now(),
             updated_at=_parse_dt(row["updated_at"]) or utc_now(),
-        )
-
-    @staticmethod
-    def _row_to_face(row: sqlite3.Row) -> Face:
-        return Face(
-            id=row["id"],
-            photo_id=row["photo_id"],
-            event_id=row["event_id"],
-            bounding_box=BoundingBox(
-                x=row["bbox_x"],
-                y=row["bbox_y"],
-                width=row["bbox_w"],
-                height=row["bbox_h"],
-            ),
-            embedding_reference=row["embedding_reference"],
-            detection_quality=row["detection_quality"],
-            blur_score=row["blur_score"],
-            created_at=_parse_dt(row["created_at"]) or utc_now(),
         )
 
     # --- Events ---
@@ -444,29 +422,6 @@ class SQLiteMetadataStore(MetadataStore):
                     )
             finally:
                 conn.close()
-
-    def get_faces_for_photo(self, photo_id: str) -> list[Face]:
-        conn = self._connect()
-        try:
-            rows = conn.execute(
-                "SELECT * FROM faces WHERE photo_id = ?", (photo_id,)
-            ).fetchall()
-            return [self._row_to_face(r) for r in rows]
-        finally:
-            conn.close()
-
-    def get_photo_id_by_embedding_ref(
-        self, event_id: str, embedding_reference: int
-    ) -> Optional[str]:
-        conn = self._connect()
-        try:
-            row = conn.execute(
-                "SELECT photo_id FROM faces WHERE event_id = ? AND embedding_reference = ? LIMIT 1",
-                (event_id, embedding_reference),
-            ).fetchone()
-            return str(row["photo_id"]) if row else None
-        finally:
-            conn.close()
 
     def get_max_embedding_ref(self, event_id: str) -> int:
         conn = self._connect()
@@ -854,96 +809,7 @@ class SQLiteMetadataStore(MetadataStore):
             finally:
                 conn.close()
 
-    # --- Download Jobs ---
-    def create_download_job(self, job: DownloadJob) -> DownloadJob:
-        with self._lock:
-            conn = self._connect()
-            try:
-                with conn:
-                    conn.execute(
-                        """
-                        INSERT INTO download_jobs (
-                            id, session_id, event_id, photo_ids_json, status,
-                            zip_object_key, file_size, expires_at, error_message,
-                            created_at, completed_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            job.id,
-                            job.session_id,
-                            job.event_id,
-                            json.dumps(job.photo_ids),
-                            job.status.value,
-                            job.zip_object_key,
-                            job.file_size,
-                            _iso(job.expires_at),
-                            job.error_message,
-                            _iso(job.created_at),
-                            _iso(job.completed_at),
-                        ),
-                    )
-                return job
-            finally:
-                conn.close()
-
-    def get_download_job(self, job_id: str) -> Optional[DownloadJob]:
-        conn = self._connect()
-        try:
-            r = conn.execute("SELECT * FROM download_jobs WHERE id = ?", (job_id,)).fetchone()
-            if not r:
-                return None
-            return DownloadJob(
-                id=r["id"],
-                session_id=r["session_id"],
-                event_id=r["event_id"],
-                photo_ids=json.loads(r["photo_ids_json"]),
-                status=DownloadJobStatus(r["status"]),
-                zip_object_key=r["zip_object_key"],
-                file_size=r["file_size"],
-                expires_at=_parse_dt(r["expires_at"]),
-                error_message=r["error_message"],
-                created_at=_parse_dt(r["created_at"]) or utc_now(),
-                completed_at=_parse_dt(r["completed_at"]),
-            )
-        finally:
-            conn.close()
-
-    def update_download_job(
-        self,
-        job_id: str,
-        *,
-        status: str,
-        zip_object_key: Optional[str] = None,
-        file_size: Optional[int] = None,
-        expires_at: Optional[str] = None,
-        error_message: Optional[str] = None,
-    ) -> None:
-        now = _iso(utc_now())
-        sets = ["status = ?", "error_message = ?"]
-        params: list[Any] = [status, error_message]
-        if zip_object_key is not None:
-            sets.append("zip_object_key = ?")
-            params.append(zip_object_key)
-        if file_size is not None:
-            sets.append("file_size = ?")
-            params.append(file_size)
-        if expires_at is not None:
-            sets.append("expires_at = ?")
-            params.append(expires_at)
-        if status in (DownloadJobStatus.READY.value, DownloadJobStatus.FAILED.value):
-            sets.append("completed_at = ?")
-            params.append(now)
-        params.append(job_id)
-        with self._lock:
-            conn = self._connect()
-            try:
-                with conn:
-                    conn.execute(
-                        f"UPDATE download_jobs SET {', '.join(sets)} WHERE id = ?", params
-                    )
-            finally:
-                conn.close()
-
+    # --- Download Telemetry ---
     def record_download_event(
         self, session_id: str, event_id: str, photo_id: Optional[str], download_type: str
     ) -> None:

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
 from packages.mysnap_core.index.bundle import IndexBundleManager
 from packages.mysnap_core.index.faiss_store import FaissVectorStore
 from packages.mysnap_core.storage.base import ObjectStore
@@ -21,7 +21,7 @@ class WorkerIndexManager:
         *,
         local_index_dir: Path,
         object_store: ObjectStore,
-        metadata_store: MetadataStore,
+        metadata_store: SQLiteMetadataStore,
         expected_model_version: str,
     ) -> None:
         self.expected_model_version = expected_model_version

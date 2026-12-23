@@ -10,10 +10,8 @@ import {
   CloudUpload,
   Cpu,
   Database,
-  Download,
   ExternalLink,
   FolderSync,
-  HardDrive,
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
@@ -27,7 +25,6 @@ import {
   Settings,
   Square,
   Trash2,
-  Users,
 } from "lucide-react";
 import { motion } from "motion/react";
 import {
@@ -43,9 +40,6 @@ type NavSection =
   | "library"
   | "index"
   | "jobs"
-  | "guests"
-  | "downloads"
-  | "storage"
   | "health"
   | "settings";
 
@@ -55,9 +49,6 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof LayoutDashb
   { id: "library", label: "Photo Library", icon: ImageIcon },
   { id: "index", label: "Face Index", icon: Layers },
   { id: "jobs", label: "Indexing Jobs", icon: Cpu },
-  { id: "guests", label: "Guest Activity", icon: Users },
-  { id: "downloads", label: "Downloads", icon: Download },
-  { id: "storage", label: "Storage", icon: HardDrive },
   { id: "health", label: "System Health", icon: Activity },
   { id: "settings", label: "Settings", icon: Settings },
 ];
@@ -818,35 +809,6 @@ export function AdminDashboard() {
                     ))}
                   </tbody>
                 </table>
-              </div>
-            </div>
-          )}
-
-          {/* GUEST ACTIVITY / DOWNLOADS / STORAGE */}
-          {(section === "guests" || section === "downloads" || section === "storage") && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="hairline-card rounded-2xl p-6">
-                <div className="text-xs text-slate-400">Guest Sessions</div>
-                <div className="text-3xl font-mono font-semibold mt-2">{m?.guest_sessions ?? 0}</div>
-                <p className="text-xs text-slate-500 mt-2">Short-lived consent-verified tokens</p>
-              </div>
-              <div className="hairline-card rounded-2xl p-6">
-                <div className="text-xs text-slate-400">Avg Search Latency</div>
-                <div className="text-3xl font-mono font-semibold mt-2">
-                  {m?.avg_search_latency_ms ?? 0} ms
-                </div>
-                <p className="text-xs text-slate-500 mt-2">
-                  Queue backlog: {m?.queue_backlog ?? 0} • No-match: {m?.no_match_searches ?? 0}
-                </p>
-              </div>
-              <div className="hairline-card rounded-2xl p-6">
-                <div className="text-xs text-slate-400">Originals Stored &amp; Downloaded</div>
-                <div className="text-3xl font-mono font-semibold mt-2">
-                  {((m?.storage_bytes ?? 0) / (1024 * 1024)).toFixed(1)} MB
-                </div>
-                <p className="text-xs text-slate-500 mt-2">
-                  {m?.total_downloads ?? 0} authorized original/ZIP downloads
-                </p>
               </div>
             </div>
           )}

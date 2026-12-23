@@ -13,7 +13,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 
 from packages.mysnap_core.config import Settings
-from packages.mysnap_core.db.base import MetadataStore
 from packages.mysnap_core.db.models import (
     AuditLogEntry,
     Event,
@@ -22,6 +21,7 @@ from packages.mysnap_core.db.models import (
     IndexVersion,
     Photo,
 )
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
 from packages.mysnap_core.index.bundle import IndexBundleManager
 from packages.mysnap_core.index.faiss_store import FaissVectorStore
 from services.api.auth import (
@@ -80,7 +80,7 @@ class SyncManifestRequest(BaseModel):
 def admin_login(
     body: AdminLoginRequest,
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     if not verify_admin_credentials(body.username, body.password, settings):
         raise HTTPException(
@@ -108,7 +108,7 @@ def admin_overview(
     request: Request,
     event_id: Optional[str] = None,
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     events = db.list_events()
     selected_event = (
@@ -136,7 +136,7 @@ def admin_overview(
 @router.get("/events")
 def admin_list_events(
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> list[dict[str, Any]]:
     return [e.model_dump(mode="json") for e in db.list_events()]
 
@@ -145,7 +145,7 @@ def admin_list_events(
 def admin_create_event(
     body: CreateEventRequest,
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     if db.get_event_by_slug(body.slug):
         raise HTTPException(status_code=409, detail="Event slug already exists")
@@ -177,7 +177,7 @@ def admin_update_event(
     event_id: str,
     body: UpdateEventRequest,
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     updated = db.update_event(
         event_id,
@@ -198,7 +198,7 @@ def admin_update_event(
 def admin_delete_event(
     event_id: str,
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, bool]:
     ok = db.delete_event(event_id)
     if not ok:
@@ -215,7 +215,7 @@ def admin_list_photos(
     limit: int = 100,
     offset: int = 0,
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     photos = db.list_photos(
         event_id, status=status_filter, search=search, limit=min(200, limit), offset=offset
@@ -241,7 +241,7 @@ def admin_photo_original_url(
     request: Request,
     admin: dict[str, Any] = Depends(require_admin),
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, str]:
     photo = db.get_photo(photo_id)
     if not photo or photo.event_id != event_id:
@@ -269,7 +269,7 @@ def admin_delete_photo(
     request: Request,
     admin: dict[str, Any] = Depends(require_admin),
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     photo = db.get_photo(photo_id)
     if not photo or photo.event_id != event_id:
@@ -300,7 +300,7 @@ def admin_start_indexing(
     request: Request,
     admin: dict[str, Any] = Depends(require_admin),
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     event = db.get_event(event_id)
     if not event:
@@ -383,7 +383,7 @@ def admin_retry_failed(
     request: Request,
     admin: dict[str, Any] = Depends(require_admin),
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     failed = db.list_photos(event_id, status=IndexingStatus.FAILED, limit=50_000)
     reset_count = db.reset_failed_photos(event_id)
@@ -417,7 +417,7 @@ def admin_index_progress(
     event_id: str,
     request: Request,
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     p: Optional[LocalIndexingPipeline] = request.app.state.pipelines.get(event_id)
     if p and p.latest_progress:
@@ -472,7 +472,7 @@ def admin_sync_cloud(
     request: Request,
     admin: dict[str, Any] = Depends(require_admin),
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     sync = CloudSyncService(
         settings=settings,
@@ -502,7 +502,7 @@ def admin_receive_manifest(
     body: SyncManifestRequest,
     request: Request,
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     """Receive synced event/photo/index version manifest from a remote local workstation."""
     evt = Event.model_validate(body.event)
@@ -534,7 +534,7 @@ def admin_receive_manifest(
 def admin_index_versions(
     event_id: str,
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> list[dict[str, Any]]:
     return [v.model_dump(mode="json") for v in db.list_index_versions(event_id)]
 
@@ -545,7 +545,7 @@ def admin_activate_index_version(
     version: str,
     request: Request,
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     activated = db.activate_index_version(event_id, version)
     if not activated:
@@ -562,7 +562,7 @@ def admin_rebuild_index(
     request: Request,
     admin: dict[str, Any] = Depends(require_admin),
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     recognition = request.app.state.recognition
     vstore = FaissVectorStore(dim=recognition.embedding_dim, index_type="flat")
@@ -590,7 +590,7 @@ def admin_rebuild_index(
 def admin_analytics(
     event_id: Optional[str] = None,
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     return db.get_admin_analytics(event_id)
 
@@ -600,7 +600,7 @@ def admin_audit_logs(
     event_id: Optional[str] = None,
     limit: int = 50,
     admin: dict[str, Any] = Depends(require_admin),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> list[dict[str, Any]]:
     return [l.model_dump(mode="json") for l in db.list_audit_logs(event_id, limit=limit)]
 
@@ -610,14 +610,14 @@ def admin_system_health(
     request: Request,
     admin: dict[str, Any] = Depends(require_admin),
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     worker = getattr(request.app.state, "worker", None)
     queue = getattr(request.app.state, "queue", None)
     events = db.list_events()
     return {
         "api": {"status": "healthy", "env": settings.env},
-        "database": {"backend": settings.metadata_backend, "status": "healthy", "events": len(events)},
+        "database": {"backend": "sqlite", "status": "healthy", "events": len(events)},
         "storage": {"backend": settings.storage_backend, "status": "available"},
         "queue": queue.stats() if queue else {},
         "worker": worker.health() if worker else {"status": "external"},

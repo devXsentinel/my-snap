@@ -11,15 +11,14 @@ import cv2
 import numpy as np
 
 from packages.mysnap_core.config import Settings, get_settings
-from packages.mysnap_core.db.base import MetadataStore
 from packages.mysnap_core.db.models import SearchJobStatus, SearchResult
-from packages.mysnap_core.db.store_factory import create_metadata_store
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
 from packages.mysnap_core.logging_setup import configure_logging, get_logger
 from packages.mysnap_core.recognition.base import FaceRecognitionService
 from packages.mysnap_core.recognition.factory import create_recognition_service
 from packages.mysnap_core.storage.base import ObjectStore
 from packages.mysnap_core.storage.r2_client import create_object_store
-from services.api.queue import LocalSearchQueue, SQSSearchQueue, SearchQueue, SearchQueueMessage
+from services.api.queue import LocalSearchQueue, SearchQueueMessage
 from services.search_worker.index_manager import WorkerIndexManager
 
 logger = get_logger(__name__)
@@ -32,9 +31,9 @@ class SearchWorker:
         self,
         *,
         settings: Settings,
-        metadata_store: MetadataStore,
+        metadata_store: SQLiteMetadataStore,
         object_store: ObjectStore,
-        queue: SearchQueue,
+        queue: LocalSearchQueue,
         recognition: FaceRecognitionService,
         concurrency: int = 4,
     ) -> None:
@@ -190,13 +189,10 @@ class _PermanentJobError(Exception):
 def main() -> None:
     configure_logging()
     cfg = get_settings()
-    db = create_metadata_store(cfg)
+    db = SQLiteMetadataStore(cfg.sqlite_path)
     storage = create_object_store(cfg)
     recognition = create_recognition_service(cfg)
-    if cfg.queue_backend == "sqs":
-        queue = SQSSearchQueue(queue_url=cfg.sqs_queue_url, region_name=cfg.aws_region)
-    else:
-        queue = LocalSearchQueue()
+    queue = LocalSearchQueue()
     worker = SearchWorker(
         settings=cfg,
         metadata_store=db,

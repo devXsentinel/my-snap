@@ -47,16 +47,8 @@ class IndexVersionStatus(str, Enum):
     BUILDING = "building"
     VERIFIED = "verified"
     ACTIVE = "active"
-    ROLLED_BACK = "rolled_back"
+    ROLLBACK = "rolled_back"
     ARCHIVED = "archived"
-
-
-class DownloadJobStatus(str, Enum):
-    QUEUED = "queued"
-    BUILDING = "building"
-    READY = "ready"
-    FAILED = "failed"
-    EXPIRED = "expired"
 
 
 class BoundingBox(BaseModel):
@@ -151,20 +143,6 @@ class IndexVersion(BaseModel):
     face_count: int = 0
     created_at: datetime = Field(default_factory=utc_now)
     status: IndexVersionStatus = IndexVersionStatus.BUILDING
-
-
-class DownloadJob(BaseModel):
-    id: str = Field(default_factory=lambda: new_id("zip"))
-    session_id: str
-    event_id: str
-    photo_ids: list[str]
-    status: DownloadJobStatus = DownloadJobStatus.QUEUED
-    zip_object_key: Optional[str] = None
-    file_size: int = 0
-    expires_at: Optional[datetime] = None
-    error_message: Optional[str] = None
-    created_at: datetime = Field(default_factory=utc_now)
-    completed_at: Optional[datetime] = None
 
 
 class AuditLogEntry(BaseModel):

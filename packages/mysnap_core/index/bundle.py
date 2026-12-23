@@ -2,25 +2,17 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import tarfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from packages.mysnap_core.db.base import MetadataStore
 from packages.mysnap_core.db.models import IndexVersion, IndexVersionStatus
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
 from packages.mysnap_core.index.faiss_store import FaissVectorStore
+from packages.mysnap_core.recognition.factory import sha256_file
 from packages.mysnap_core.storage.base import ObjectStore
-
-
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 class IndexBundleManager:
@@ -31,7 +23,7 @@ class IndexBundleManager:
         *,
         local_index_dir: Path,
         object_store: ObjectStore,
-        metadata_store: MetadataStore,
+        metadata_store: SQLiteMetadataStore,
     ) -> None:
         self.local_index_dir = Path(local_index_dir)
         self.object_store = object_store
@@ -60,8 +52,8 @@ class IndexBundleManager:
             "face_count": vector_store.ntotal,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "files": {
-                "faces.faiss": _sha256(faiss_path),
-                "face_map.json": _sha256(map_path),
+                "faces.faiss": sha256_file(faiss_path),
+                "face_map.json": sha256_file(map_path),
             },
         }
         manifest_path = bundle_dir / "manifest.json"
@@ -73,7 +65,7 @@ class IndexBundleManager:
             tar.add(map_path, arcname="face_map.json")
             tar.add(manifest_path, arcname="manifest.json")
 
-        bundle_sha256 = _sha256(tar_path)
+        bundle_sha256 = sha256_file(tar_path)
         object_key = f"indexes/{event_id}/{ver}/bundle.tar.gz"
         self.object_store.put_file(object_key, tar_path, content_type="application/gzip")
 
@@ -107,7 +99,7 @@ class IndexBundleManager:
             cache_dir.mkdir(parents=True, exist_ok=True)
             object_key = f"indexes/{event_id}/{version}/bundle.tar.gz"
             self.object_store.download_file(object_key, tar_path)
-            if expected_checksum and _sha256(tar_path) != expected_checksum:
+            if expected_checksum and sha256_file(tar_path) != expected_checksum:
                 raise ValueError(f"Checksum mismatch for index bundle {event_id}/{version}")
             with tarfile.open(tar_path, "r:gz") as tar:
                 tar.extractall(cache_dir, filter="data")
@@ -120,7 +112,7 @@ class IndexBundleManager:
             )
         for fname, expected_hash in manifest["files"].items():
             fpath = cache_dir / fname
-            if not fpath.is_file() or _sha256(fpath) != expected_hash:
+            if not fpath.is_file() or sha256_file(fpath) != expected_hash:
                 raise ValueError(f"Corrupted index file {fname} in {event_id}/{version}")
         return FaissVectorStore.load(cache_dir)
 

@@ -22,8 +22,6 @@ class Settings(BaseSettings):
 
     env: Literal["development", "staging", "production"] = "development"
     storage_backend: Literal["local", "r2"] = "local"
-    metadata_backend: Literal["sqlite", "dynamodb"] = "sqlite"
-    queue_backend: Literal["local", "sqs"] = "local"
 
     # Paths
     data_dir: Path = Path("./data")
@@ -56,7 +54,6 @@ class Settings(BaseSettings):
     admin_password: str = "change-me-admin-password"
     guest_session_ttl_hours: int = Field(default=24, ge=1, le=168)
     signed_url_ttl_seconds: int = Field(default=120, ge=30, le=3600)
-    zip_ttl_seconds: int = Field(default=900, ge=60, le=86400)
     rate_limit_searches_per_min: int = Field(default=12, ge=1, le=600)
 
     # Google Drive OAuth (Local Indexer)
@@ -70,12 +67,6 @@ class Settings(BaseSettings):
     r2_secret_access_key: str = ""
     r2_bucket_name: str = "mysnap-private"
     r2_thumbnails_public_url: str = ""
-
-    # AWS
-    aws_region: str = "ap-south-1"
-    sqs_queue_url: str = ""
-    sqs_dlq_url: str = ""
-    dynamodb_table_prefix: str = "mysnap_prod_"
 
     # API
     api_host: str = "0.0.0.0"

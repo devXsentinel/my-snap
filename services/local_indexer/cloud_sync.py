@@ -11,8 +11,8 @@ from typing import Callable, Optional
 import httpx
 
 from packages.mysnap_core.config import Settings, get_settings
-from packages.mysnap_core.db.base import MetadataStore
 from packages.mysnap_core.db.models import AuditLogEntry, EventStatus, IndexingStatus
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
 from packages.mysnap_core.index.bundle import IndexBundleManager
 from packages.mysnap_core.index.faiss_store import FaissVectorStore
 from packages.mysnap_core.storage.base import ObjectStore
@@ -37,7 +37,7 @@ class CloudSyncService:
         self,
         *,
         settings: Optional[Settings] = None,
-        metadata_store: MetadataStore,
+        metadata_store: SQLiteMetadataStore,
         object_store: ObjectStore,
     ) -> None:
         self.settings = settings or get_settings()

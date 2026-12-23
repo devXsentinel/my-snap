@@ -10,9 +10,9 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from packages.mysnap_core.config import Settings, get_settings
-from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.config import Settings
 from packages.mysnap_core.db.models import GuestSession
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -56,7 +56,7 @@ def verify_admin_credentials(username: str, password: str, settings: Settings) -
     return u_ok and p_ok
 
 
-def get_db(request: Request) -> MetadataStore:
+def get_db(request: Request) -> SQLiteMetadataStore:
     return request.app.state.db
 
 
@@ -83,7 +83,7 @@ def require_admin(
 def require_guest_session(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> GuestSession:
     if creds is None:
         raise HTTPException(

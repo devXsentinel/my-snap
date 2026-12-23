@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   ArrowRight,
   Camera,
@@ -15,7 +15,29 @@ import {
 } from "lucide-react";
 import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { Navbar } from "./Navbar";
-import { EditorialReveal } from "./MotionPrimitives";
+
+function EditorialReveal({
+  children,
+  delay = 0,
+  className = "",
+}: {
+  children: ReactNode;
+  delay?: number;
+  className?: string;
+}) {
+  const reduced = useReducedMotion();
+  return (
+    <motion.div
+      initial={reduced ? { opacity: 1 } : { opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.65, delay, ease: [0.22, 1, 0.36, 1] }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 const STEPS = [
   {
@@ -36,11 +58,11 @@ const STEPS = [
   },
   {
     num: "03",
-    title: "View & Download Originals",
+    title: "View & Save Originals",
     summary:
-      "Browse your personalized gallery instantly, preview full-screen frames, or request an encrypted ZIP archive of full-resolution photographer originals.",
+      "Browse your personalized gallery instantly, preview full-screen frames, or save every full-resolution original directly to your device.",
     icon: Download,
-    detail: "Full-resolution originals • Signed URLs • Bulk ZIP export",
+    detail: "Full-resolution originals • Signed URLs • Direct batch save",
   },
 ];
 

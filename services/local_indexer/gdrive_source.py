@@ -196,20 +196,3 @@ class GoogleDriveSource:
             file_size=dest.stat().st_size,
             drive_file_id=meta.id,
         )
-
-    def iter_downloaded_batches(
-        self,
-        event_id: str,
-        folder_url_or_id: str,
-        batch_size: int = 32,
-        *,
-        recursive: bool = True,
-    ) -> Iterator[list[SourcePhoto]]:
-        batch: list[SourcePhoto] = []
-        for meta in self.list_folder_images(folder_url_or_id, recursive=recursive):
-            batch.append(self.download_image_resumable(event_id, meta))
-            if len(batch) >= batch_size:
-                yield batch
-                batch = []
-        if batch:
-            yield batch

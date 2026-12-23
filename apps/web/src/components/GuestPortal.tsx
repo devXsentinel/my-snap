@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  Archive,
   Camera,
   Check,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
   Download,
+  FolderDown,
   Loader2,
   Maximize2,
   RefreshCw,
@@ -28,9 +28,16 @@ import {
   type PhotoMatchItem,
   type PublicEventInfo,
   type SelfieValidationResponse,
-  type ZipStatusResponse,
 } from "@/lib/api";
 import { Navbar } from "./Navbar";
+
+type BatchDownloadState = {
+  status: "idle" | "downloading" | "done" | "failed";
+  done: number;
+  total: number;
+  mode: "folder" | "browser";
+  error?: string | null;
+};
 
 type GuestStage =
   | "welcome"
@@ -63,7 +70,7 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
   const [matches, setMatches] = useState<PhotoMatchItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
-  const [zipStatus, setZipStatus] = useState<ZipStatusResponse | null>(null);
+  const [batchDownload, setBatchDownload] = useState<BatchDownloadState | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -203,29 +210,119 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
     }
   };
 
-  const handleStartZip = async (downloadAll: boolean) => {
+  const handleBatchDownload = async (downloadAll: boolean) => {
     setErrorMsg(null);
     try {
       const payload = downloadAll
         ? { search_job_id: jobId, download_all: true }
         : { photo_ids: Array.from(selectedIds) };
-      const init = await guestApi.startZipDownload(sessionToken, payload);
-      setZipStatus({
-        download_job_id: init.download_job_id,
-        status: "queued",
-        processed_files: 0,
-        total_files: init.total_files,
-        file_size: 0,
-      });
+      const batch = await guestApi.getBatchDownloadUrls(sessionToken, payload);
+      if (batch.items.length === 0) return;
 
-      for (let i = 0; i < 120; i++) {
-        const st = await guestApi.getZipStatus(sessionToken, init.download_job_id);
-        setZipStatus(st);
-        if (st.status === "ready" || st.status === "failed") break;
-        await new Promise((r) => setTimeout(r, 400));
+      // Desktop Chrome/Edge: stream directly from R2 into a chosen local folder
+      const win = window as Window & {
+        showDirectoryPicker?: (opts?: { mode?: "readwrite" | "read" }) => Promise<FileSystemDirectoryHandle>;
+      };
+      if (typeof win.showDirectoryPicker === "function") {
+        let dirHandle: FileSystemDirectoryHandle;
+        try {
+          dirHandle = await win.showDirectoryPicker({ mode: "readwrite" });
+        } catch (pickErr) {
+          if (pickErr instanceof DOMException && pickErr.name === "AbortError") {
+            return;
+          }
+          throw pickErr;
+        }
+
+        setBatchDownload({
+          status: "downloading",
+          done: 0,
+          total: batch.items.length,
+          mode: "folder",
+        });
+
+        let doneCount = 0;
+        let cursor = 0;
+        const workerCount = Math.min(3, batch.items.length);
+        await Promise.all(
+          Array.from({ length: workerCount }, async () => {
+            while (cursor < batch.items.length) {
+              const item = batch.items[cursor++];
+              const resp = await fetch(resolveApiUrl(item.download_url));
+              if (!resp.ok) throw new Error(`Failed downloading ${item.filename}`);
+              const fh = await dirHandle.getFileHandle(item.filename, { create: true });
+              const writable = await fh.createWritable();
+              if (resp.body) {
+                await resp.body.pipeTo(writable);
+              } else {
+                await writable.write(await resp.blob());
+                await writable.close();
+              }
+              doneCount += 1;
+              setBatchDownload({
+                status: "downloading",
+                done: doneCount,
+                total: batch.items.length,
+                mode: "folder",
+              });
+            }
+          })
+        );
+        setBatchDownload({
+          status: "done",
+          done: doneCount,
+          total: batch.items.length,
+          mode: "folder",
+        });
+        return;
       }
+
+      // Mobile / Safari / Firefox: direct R2 original downloads cleanly one by one (no ZIP needed)
+      setBatchDownload({
+        status: "downloading",
+        done: 0,
+        total: batch.items.length,
+        mode: "browser",
+      });
+      for (let i = 0; i < batch.items.length; i++) {
+        const item = batch.items[i];
+        const resp = await fetch(resolveApiUrl(item.download_url));
+        if (!resp.ok) throw new Error(`Failed downloading ${item.filename}`);
+        const blob = await resp.blob();
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = objUrl;
+        a.download = item.filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 1500);
+        setBatchDownload({
+          status: "downloading",
+          done: i + 1,
+          total: batch.items.length,
+          mode: "browser",
+        });
+        if (i + 1 < batch.items.length) {
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+      setBatchDownload({
+        status: "done",
+        done: batch.items.length,
+        total: batch.items.length,
+        mode: "browser",
+      });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "ZIP preparation failed");
+      const msg = err instanceof Error ? err.message : "Batch download failed";
+      setBatchDownload((prev) => ({
+        status: "failed",
+        done: prev?.done ?? 0,
+        total: prev?.total ?? 0,
+        mode: prev?.mode ?? "browser",
+        error: msg,
+      }));
+      setErrorMsg(msg);
     }
   };
 
@@ -712,48 +809,56 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                       {selectedIds.size > 0 && (
                         <button
                           type="button"
-                          onClick={() => handleStartZip(false)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/20 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 cursor-pointer"
+                          disabled={batchDownload?.status === "downloading"}
+                          onClick={() => handleBatchDownload(false)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/20 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50 cursor-pointer"
                         >
-                          <Archive className="h-3.5 w-3.5" />
-                          Download Selected ({selectedIds.size})
+                          <FolderDown className="h-3.5 w-3.5" />
+                          Save Selected ({selectedIds.size})
                         </button>
                       )}
 
                       <button
                         type="button"
-                        onClick={() => handleStartZip(true)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-400 cursor-pointer"
+                        disabled={batchDownload?.status === "downloading"}
+                        onClick={() => handleBatchDownload(true)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-400 disabled:opacity-50 cursor-pointer"
                       >
                         <Download className="h-3.5 w-3.5" />
-                        Download All Originals
+                        Save All Originals
                       </button>
                     </>
                   )}
                 </div>
               </div>
 
-              {/* ZIP Progress Banner */}
-              {zipStatus && (
-                <div className="rounded-2xl border border-indigo-400/30 bg-indigo-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="text-sm">
-                    <span className="font-semibold text-white">Bulk ZIP Archive: </span>
-                    <span className="text-slate-300">
-                      {zipStatus.status === "ready"
-                        ? `Ready (${(zipStatus.file_size / (1024 * 1024)).toFixed(1)} MB)`
-                        : zipStatus.status === "failed"
-                        ? zipStatus.error_message
-                        : `Packaging ${zipStatus.processed_files}/${zipStatus.total_files} originals...`}
-                    </span>
+              {/* Direct Download Progress Banner */}
+              {batchDownload && batchDownload.status !== "idle" && (
+                <div className="rounded-2xl border border-indigo-400/30 bg-indigo-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-sm flex items-center gap-2.5">
+                    {batchDownload.status === "downloading" && (
+                      <Loader2 className="h-4 w-4 animate-spin text-indigo-300 shrink-0" />
+                    )}
+                    {batchDownload.status === "done" && (
+                      <Check className="h-4 w-4 text-emerald-400 shrink-0" />
+                    )}
+                    <div>
+                      <span className="font-semibold text-white">Direct Original Save: </span>
+                      <span className="text-slate-300">
+                        {batchDownload.status === "done"
+                          ? `Saved ${batchDownload.done} full-resolution original${batchDownload.done === 1 ? "" : "s"}${
+                              batchDownload.mode === "folder" ? " directly to your selected folder." : "."
+                            }`
+                          : batchDownload.status === "failed"
+                          ? batchDownload.error || "Download interrupted."
+                          : `Saving ${batchDownload.done} / ${batchDownload.total} originals straight to your device...`}
+                      </span>
+                    </div>
                   </div>
-                  {zipStatus.status === "ready" && zipStatus.download_url && (
-                    <a
-                      href={resolveApiUrl(zipStatus.download_url)}
-                      className="inline-flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      Download ZIP Now
-                    </a>
+                  {batchDownload.total > 0 && (
+                    <span className="text-xs font-mono text-indigo-200 shrink-0">
+                      {Math.round((batchDownload.done / batchDownload.total) * 100)}%
+                    </span>
                   )}
                 </div>
               )}

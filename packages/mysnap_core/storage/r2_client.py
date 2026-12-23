@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
@@ -114,8 +113,3 @@ def create_object_store(settings: Settings | None = None) -> ObjectStore:
             thumbnails_public_url=cfg.r2_thumbnails_public_url,
         )
     return LocalObjectStore(cfg.local_objects_dir, cfg.jwt_secret)
-
-
-@lru_cache(maxsize=1)
-def get_object_store() -> ObjectStore:
-    return create_object_store()

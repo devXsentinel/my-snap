@@ -13,16 +13,10 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 SUPPORTED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 
 
-def compute_file_sha256(path: Path, chunk_size: int = 1024 * 1024) -> str:
+def compute_file_sha256(path: Path) -> str:
     """Compute SHA-256 checksum streaming in chunks without loading whole file into RAM."""
-    digest = hashlib.sha256()
     with path.open("rb") as fh:
-        while True:
-            chunk = fh.read(chunk_size)
-            if not chunk:
-                break
-            digest.update(chunk)
-    return digest.hexdigest()
+        return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
 def validate_and_decode_image(path: Path) -> tuple[np.ndarray, int, int]:

@@ -1,6 +1,5 @@
-"""Database repositories and domain models for MY SNAP."""
+"""Database repository and domain models for MY SNAP."""
 
-from packages.mysnap_core.db.base import MetadataStore
-from packages.mysnap_core.db.store_factory import create_metadata_store, get_metadata_store
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
 
-__all__ = ["MetadataStore", "create_metadata_store", "get_metadata_store"]
+__all__ = ["SQLiteMetadataStore"]

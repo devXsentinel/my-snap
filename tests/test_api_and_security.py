@@ -146,25 +146,26 @@ def test_full_guest_search_privacy_download_and_rbac(
         assert ov.status_code == 200
         assert ov.json()["metrics"]["total_searches"] >= 1
 
-        # 10. Bulk ZIP download authorization & creation
-        zip_start = client.post(
-            "/api/v1/guest/downloads/zip",
+        # 10. Direct batch download URL authorization & unauthorized ID rejection
+        bad_batch = client.post(
+            "/api/v1/guest/downloads/batch-urls",
+            headers=guest_headers,
+            json={"photo_ids": ["nonexistent_photo_id"]},
+        )
+        assert bad_batch.status_code == 403
+
+        batch_resp = client.post(
+            "/api/v1/guest/downloads/batch-urls",
             headers=guest_headers,
             json={"search_job_id": job_id, "download_all": True},
         )
-        assert zip_start.status_code == 202
-        zip_id = zip_start.json()["download_job_id"]
-        zip_state = None
-        for _ in range(40):
-            zr = client.get(f"/api/v1/guest/downloads/zip/{zip_id}", headers=guest_headers)
-            zip_state = zr.json()
-            if zip_state["status"] in ("ready", "failed"):
-                break
-            time.sleep(0.1)
-        assert zip_state is not None and zip_state["status"] == "ready"
-        assert zip_state["download_url"]
-        zip_bytes = client.get(zip_state["download_url"]).content
-        assert zip_bytes[:2] == b"PK"
+        assert batch_resp.status_code == 200
+        batch_data = batch_resp.json()
+        assert batch_data["total_files"] >= 1
+        first_item = batch_data["items"][0]
+        assert first_item["download_url"]
+        img_bytes = client.get(first_item["download_url"]).content
+        assert img_bytes[:3] == b"\xff\xd8\xff"
 
         # 11. Admin delete photo also removes embeddings
         del_resp = client.delete(

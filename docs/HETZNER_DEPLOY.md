@@ -1,6 +1,6 @@
 # Hetzner Cloud Deployment Guide (All-in-One: API + FAISS + Web + Auto-HTTPS)
 
-Run **MY SNAP** 24/7 on a single Hetzner Cloud server (~€4.5–€8.5/mo) with Cloudflare R2 serving all photos and ZIPs at `$0` egress.
+Run **MY SNAP** 24/7 on a single Hetzner Cloud server (~€4.5–€8.5/mo) with Cloudflare R2 delivering original photos directly to guest devices at `$0` egress.
 
 ## 1. Create the Hetzner Server
 1. Log in to [Hetzner Cloud Console](https://console.hetzner.cloud/) → **New Project** → **Add Server**.
@@ -30,8 +30,6 @@ Set these values inside `.env` (keep `MYSNAP_JWT_SECRET` and `MYSNAP_ADMIN_PASSW
 MYSNAP_ENV=production
 MYSNAP_USE_GPU=false
 MYSNAP_STORAGE_BACKEND=r2
-MYSNAP_METADATA_BACKEND=sqlite
-MYSNAP_QUEUE_BACKEND=local
 
 MYSNAP_R2_ACCOUNT_ID=bbee8113f40d18560eaa73517725d6a8
 MYSNAP_R2_ENDPOINT_URL=https://bbee8113f40d18560eaa73517725d6a8.r2.cloudflarestorage.com
@@ -46,7 +44,20 @@ MYSNAP_CORS_ORIGINS=https://mysnap.yourdomain.com,http://<YOUR_HETZNER_IP>
 ```
 *(Optional HTTPS domain)* Point an `A` DNS record (`mysnap.yourdomain.com`) to `<YOUR_HETZNER_IP>`, and export `MYSNAP_SITE_ADDRESS=mysnap.yourdomain.com` before starting Compose so Caddy automatically provisions Let's Encrypt TLS. Leave `MYSNAP_SITE_ADDRESS` unset to test over `http://<YOUR_HETZNER_IP>`.
 
-## 4. Launch All Services
+## 4. Enable R2 CORS for Direct Batch Saves
+In Cloudflare Dashboard → **R2** → `mysnap-private` → **Settings** → **CORS Policy**, allow `GET` requests from your site origin so desktop/mobile guests can save originals directly from R2 without server ZIP packaging:
+```json
+[
+  {
+    "AllowedOrigins": ["https://mysnap.yourdomain.com"],
+    "AllowedMethods": ["GET", "HEAD"],
+    "AllowedHeaders": ["*"],
+    "MaxAgeSeconds": 86400
+  }
+]
+```
+
+## 5. Launch All Services
 ```bash
 docker compose -f infra/docker/docker-compose.hetzner.yml up -d --build
 ```
@@ -55,7 +66,7 @@ Verify health:
 curl http://localhost/api/v1/health
 ```
 
-## 5. Sync Your Event from Windows PC → Hetzner
+## 6. Sync Your Event from Windows PC → Hetzner
 On your Windows PC (after indexing from Google Drive):
 ```powershell
 $BASE = "https://mysnap.yourdomain.com"  # or "http://<YOUR_HETZNER_IP>"

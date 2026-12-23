@@ -9,45 +9,38 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from packages.mysnap_core.config import Settings, get_settings
-from packages.mysnap_core.db.base import MetadataStore
-from packages.mysnap_core.db.store_factory import create_metadata_store
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
 from packages.mysnap_core.logging_setup import configure_logging
 from packages.mysnap_core.recognition.base import FaceRecognitionService
 from packages.mysnap_core.recognition.factory import create_recognition_service
 from packages.mysnap_core.storage.base import ObjectStore
 from packages.mysnap_core.storage.r2_client import create_object_store
-from services.api.queue import LocalSearchQueue, SQSSearchQueue, SearchQueue
+from services.api.queue import LocalSearchQueue
 from services.api.rate_limit import SlidingWindowRateLimiter
 from services.api.routers import admin, guest, public
-from services.api.zip_worker import ZipDownloadManager
 from services.search_worker.worker import SearchWorker
 
 
 def create_app(
     *,
     settings: Settings | None = None,
-    metadata_store: MetadataStore | None = None,
+    metadata_store: SQLiteMetadataStore | None = None,
     object_store: ObjectStore | None = None,
     recognition: FaceRecognitionService | None = None,
-    queue: SearchQueue | None = None,
+    queue: LocalSearchQueue | None = None,
     start_embedded_worker: bool = True,
 ) -> FastAPI:
     configure_logging()
     cfg = settings or get_settings()
     cfg.ensure_directories()
 
-    db = metadata_store or create_metadata_store(cfg)
+    db = metadata_store or SQLiteMetadataStore(cfg.sqlite_path)
     storage = object_store or create_object_store(cfg)
     rec = recognition or create_recognition_service(cfg)
-    if queue is not None:
-        q = queue
-    elif cfg.queue_backend == "sqs":
-        q = SQSSearchQueue(queue_url=cfg.sqs_queue_url, region_name=cfg.aws_region)
-    else:
-        q = LocalSearchQueue()
+    q = queue if queue is not None else LocalSearchQueue()
 
     worker: SearchWorker | None = None
-    if start_embedded_worker and cfg.queue_backend == "local":
+    if start_embedded_worker:
         worker = SearchWorker(
             settings=cfg,
             metadata_store=db,
@@ -91,9 +84,6 @@ def create_app(
     app.state.worker = worker
     app.state.rate_limiter = SlidingWindowRateLimiter(
         max_requests=cfg.rate_limit_searches_per_min, window_seconds=60
-    )
-    app.state.zip_manager = ZipDownloadManager(
-        settings=cfg, metadata_store=db, object_store=storage
     )
     app.state.pipelines = {}
 

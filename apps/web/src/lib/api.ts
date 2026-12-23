@@ -74,15 +74,17 @@ export interface SearchResultsResponse {
   items: PhotoMatchItem[];
 }
 
-export interface ZipStatusResponse {
-  download_job_id: string;
-  status: "queued" | "building" | "ready" | "failed" | "expired";
-  processed_files: number;
-  total_files: number;
+export interface BatchDownloadItem {
+  photo_id: string;
+  filename: string;
   file_size: number;
-  download_url?: string | null;
-  expires_at?: string | null;
-  error_message?: string | null;
+  download_url: string;
+}
+
+export interface BatchDownloadUrlsResponse {
+  total_files: number;
+  expires_in_seconds: number;
+  items: BatchDownloadItem[];
 }
 
 export interface AdminEvent {
@@ -207,22 +209,14 @@ export const guestApi = {
       { method: "POST", headers: { Authorization: `Bearer ${token}` } }
     ),
 
-  startZipDownload: (
+  getBatchDownloadUrls: (
     token: string,
     payload: { search_job_id?: string; photo_ids?: string[]; download_all?: boolean }
   ) =>
-    apiFetch<{ download_job_id: string; status: string; total_files: number }>(
-      "/api/v1/guest/downloads/zip",
-      {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }
-    ),
-
-  getZipStatus: (token: string, downloadJobId: string) =>
-    apiFetch<ZipStatusResponse>(`/api/v1/guest/downloads/zip/${downloadJobId}`, {
-      headers: { Authorization: `Bearer ${token}` },
+    apiFetch<BatchDownloadUrlsResponse>("/api/v1/guest/downloads/batch-urls", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
     }),
 };
 

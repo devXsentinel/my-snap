@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Optional
 import numpy as np
 
 if TYPE_CHECKING:
-    from packages.mysnap_core.db.base import MetadataStore
+    from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
     from packages.mysnap_core.index.faiss_store import FaissVectorStore
 
 
@@ -200,7 +200,7 @@ class FaceRecognitionService:
     def rebuild_index(
         self,
         event_id: str,
-        metadata_store: MetadataStore,
+        metadata_store: SQLiteMetadataStore,
         vector_store: FaissVectorStore,
     ) -> int:
         """Rebuild an event's FAISS index cleanly from stored local/accessible photo files."""

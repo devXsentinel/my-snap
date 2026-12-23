@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
 from packages.mysnap_core.config import Settings
-from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
 from packages.mysnap_core.storage.local_store import LocalObjectStore
 from services.api.auth import get_app_settings, get_db
 
@@ -38,7 +38,7 @@ def public_health(request: Request) -> dict[str, Any]:
 
 
 @router.get("/events")
-def list_public_events(db: MetadataStore = Depends(get_db)) -> list[dict[str, Any]]:
+def list_public_events(db: SQLiteMetadataStore = Depends(get_db)) -> list[dict[str, Any]]:
     events = db.list_events()
     return [
         {
@@ -55,7 +55,7 @@ def list_public_events(db: MetadataStore = Depends(get_db)) -> list[dict[str, An
 
 
 @router.get("/events/{slug}")
-def get_public_event(slug: str, db: MetadataStore = Depends(get_db)) -> dict[str, Any]:
+def get_public_event(slug: str, db: SQLiteMetadataStore = Depends(get_db)) -> dict[str, Any]:
     event = db.get_event_by_slug(slug) or db.get_event(slug)
     if not event:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")

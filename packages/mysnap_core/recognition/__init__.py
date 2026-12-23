@@ -11,7 +11,6 @@ from packages.mysnap_core.recognition.factory import (
     MODEL_SPECS,
     create_recognition_service,
     ensure_model_downloaded,
-    get_recognition_service,
 )
 
 __all__ = [
@@ -23,5 +22,4 @@ __all__ = [
     "MODEL_SPECS",
     "create_recognition_service",
     "ensure_model_downloaded",
-    "get_recognition_service",
 ]

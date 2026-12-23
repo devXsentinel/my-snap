@@ -1,8 +1,7 @@
-"""Guest selfie validation, asynchronous face search, SSE updates, and secure downloads."""
+"""Guest selfie validation, asynchronous face search, and direct R2 downloads."""
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 from datetime import timedelta
@@ -12,21 +11,18 @@ from typing import Any, Optional
 import cv2
 import numpy as np
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile, status
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from packages.mysnap_core.config import Settings
-from packages.mysnap_core.db.base import MetadataStore
 from packages.mysnap_core.db.models import (
     AuditLogEntry,
-    DownloadJob,
-    DownloadJobStatus,
     GuestSession,
+    Photo,
     SearchJob,
     SearchJobStatus,
-    new_id,
     utc_now,
 )
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
 from packages.mysnap_core.recognition.base import FaceRecognitionService
 from services.api.auth import create_access_token, get_app_settings, get_db, require_guest_session
 from services.api.queue import SearchQueueMessage
@@ -41,7 +37,7 @@ class CreateSessionRequest(BaseModel):
     consent_accepted: bool
 
 
-class ZipDownloadRequest(BaseModel):
+class BatchDownloadUrlsRequest(BaseModel):
     search_job_id: Optional[str] = None
     photo_ids: Optional[list[str]] = None
     download_all: bool = False
@@ -60,7 +56,7 @@ def create_guest_session(
     body: CreateSessionRequest,
     request: Request,
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     if not body.consent_accepted:
         raise HTTPException(
@@ -187,7 +183,7 @@ async def submit_search(
     x_idempotency_key: Optional[str] = Header(default=None),
     session: GuestSession = Depends(require_guest_session),
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     request.app.state.rate_limiter.check(f"guest:{session.id}")
 
@@ -264,7 +260,7 @@ async def submit_search(
 def get_search_status(
     job_id: str,
     session: GuestSession = Depends(require_guest_session),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     job = db.get_search_job(job_id)
     if not job or job.session_id != session.id:
@@ -279,38 +275,6 @@ def get_search_status(
     }
 
 
-@router.get("/search/{job_id}/events")
-async def stream_search_status(
-    job_id: str,
-    session: GuestSession = Depends(require_guest_session),
-    db: MetadataStore = Depends(get_db),
-) -> StreamingResponse:
-    job = db.get_search_job(job_id)
-    if not job or job.session_id != session.id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Search job not found")
-
-    async def event_stream():
-        last_status = None
-        for _ in range(120):
-            current = db.get_search_job(job_id)
-            if not current:
-                break
-            payload = {
-                "job_id": current.id,
-                "status": current.status.value,
-                "match_count": current.match_count,
-                "error_message": current.error_message,
-            }
-            if current.status != last_status:
-                last_status = current.status
-                yield f"data: {json.dumps(payload)}\n\n"
-            if current.status in (SearchJobStatus.COMPLETED, SearchJobStatus.FAILED):
-                break
-            await asyncio.sleep(0.25)
-
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
-
-
 @router.get("/search/{job_id}/results")
 def get_search_results(
     job_id: str,
@@ -319,7 +283,7 @@ def get_search_results(
     offset: int = 0,
     session: GuestSession = Depends(require_guest_session),
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
     job = db.get_search_job(job_id)
     if not job or job.session_id != session.id:
@@ -355,15 +319,27 @@ def get_search_results(
     }
 
 
+def _resolve_original_key(photo: Photo, storage: Any) -> Optional[str]:
+    key = photo.r2_object_key
+    if key and storage.exists(key):
+        return key
+    if photo.local_path and Path(photo.local_path).is_file():
+        ext = Path(photo.local_path).suffix.lower() or ".jpg"
+        staged_key = f"originals/{photo.event_id}/{photo.id}{ext}"
+        storage.put_file(staged_key, Path(photo.local_path), content_type="image/jpeg")
+        return staged_key
+    return None
+
+
 @router.post("/downloads/photo/{photo_id}")
 def authorize_single_download(
     photo_id: str,
     request: Request,
     session: GuestSession = Depends(require_guest_session),
     settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
-    if not db.session_owns_photo(session.id, photo_id):  # type: ignore[attr-defined]
+    if not db.session_owns_photo(session.id, photo_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not authorized to download this photograph.",
@@ -372,18 +348,11 @@ def authorize_single_download(
     if not photo:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Photo not found")
 
-    storage = request.app.state.storage
-    key = photo.r2_object_key
-    if not key or not storage.exists(key):
-        # Auto-stage from local_path if running locally without separate sync
-        if photo.local_path and Path(photo.local_path).is_file():
-            ext = Path(photo.local_path).suffix.lower() or ".jpg"
-            key = f"originals/{photo.event_id}/{photo.id}{ext}"
-            storage.put_file(key, Path(photo.local_path), content_type="image/jpeg")
-        else:
-            raise HTTPException(status_code=404, detail="Original image object is unavailable.")
+    key = _resolve_original_key(photo, request.app.state.storage)
+    if not key:
+        raise HTTPException(status_code=404, detail="Original image object is unavailable.")
 
-    signed_url = storage.generate_signed_url(
+    signed_url = request.app.state.storage.generate_signed_url(
         key,
         expires_in_seconds=settings.signed_url_ttl_seconds,
         download_filename=photo.original_filename,
@@ -397,78 +366,72 @@ def authorize_single_download(
     }
 
 
-@router.post("/downloads/zip", status_code=status.HTTP_202_ACCEPTED)
-def start_zip_download(
-    body: ZipDownloadRequest,
+@router.post("/downloads/batch-urls")
+def get_batch_download_urls(
+    body: BatchDownloadUrlsRequest,
     request: Request,
     session: GuestSession = Depends(require_guest_session),
-    db: MetadataStore = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+    db: SQLiteMetadataStore = Depends(get_db),
 ) -> dict[str, Any]:
-    photo_ids: list[str] = []
+    photos: list[Photo] = []
     if body.download_all and body.search_job_id:
         job = db.get_search_job(body.search_job_id)
         if not job or job.session_id != session.id:
             raise HTTPException(status_code=404, detail="Search job not found")
         rows = db.get_search_results_with_photos(job.id, limit=2000, offset=0)
-        photo_ids = [p.id for _, p in rows]
+        photos = [p for _, p in rows]
     elif body.photo_ids:
         for pid in body.photo_ids:
-            if not db.session_owns_photo(session.id, pid):  # type: ignore[attr-defined]
+            if not db.session_owns_photo(session.id, pid):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=f"Unauthorized photo ID in selection: {pid}",
                 )
-            photo_ids.append(pid)
+            photo = db.get_photo(pid)
+            if photo:
+                photos.append(photo)
 
-    if not photo_ids:
-        raise HTTPException(status_code=400, detail="No authorized photos selected for ZIP.")
+    if not photos:
+        raise HTTPException(status_code=400, detail="No authorized photos selected for download.")
 
-    dl_job = request.app.state.zip_manager.submit_zip_job(
-        DownloadJob(
-            session_id=session.id,
-            event_id=session.event_id,
-            photo_ids=photo_ids,
-        )
-    )
-    return {
-        "download_job_id": dl_job.id,
-        "status": dl_job.status.value,
-        "total_files": len(photo_ids),
-    }
+    storage = request.app.state.storage
+    seen_names: dict[str, int] = {}
+    items: list[dict[str, Any]] = []
 
-
-@router.get("/downloads/zip/{download_job_id}")
-def get_zip_status(
-    download_job_id: str,
-    request: Request,
-    session: GuestSession = Depends(require_guest_session),
-    settings: Settings = Depends(get_app_settings),
-    db: MetadataStore = Depends(get_db),
-) -> dict[str, Any]:
-    dl_job = db.get_download_job(download_job_id)
-    if not dl_job or dl_job.session_id != session.id:
-        raise HTTPException(status_code=404, detail="Download job not found")
-
-    done_count, total_count = request.app.state.zip_manager.get_progress(download_job_id)
-    download_url = None
-    if dl_job.status == DownloadJobStatus.READY and dl_job.zip_object_key:
-        if dl_job.expires_at and dl_job.expires_at < utc_now():
-            db.update_download_job(dl_job.id, status=DownloadJobStatus.EXPIRED.value)
-            dl_job.status = DownloadJobStatus.EXPIRED
+    for photo in photos:
+        key = _resolve_original_key(photo, storage)
+        if not key:
+            continue
+        base_name = photo.original_filename or f"{photo.id}.jpg"
+        count = seen_names.get(base_name, 0)
+        seen_names[base_name] = count + 1
+        if count > 0:
+            p = Path(base_name)
+            unique_name = f"{p.stem}_{count}{p.suffix or '.jpg'}"
         else:
-            download_url = request.app.state.storage.generate_signed_url(
-                dl_job.zip_object_key,
-                expires_in_seconds=settings.signed_url_ttl_seconds,
-                download_filename=f"MYSNAP_{dl_job.event_id}.zip",
-            )
+            unique_name = base_name
+
+        signed_url = storage.generate_signed_url(
+            key,
+            expires_in_seconds=max(settings.signed_url_ttl_seconds, 600),
+            download_filename=unique_name,
+        )
+        db.record_download_event(session.id, session.event_id, photo.id, "batch")
+        items.append(
+            {
+                "photo_id": photo.id,
+                "filename": unique_name,
+                "file_size": photo.file_size,
+                "download_url": signed_url,
+            }
+        )
+
+    if not items:
+        raise HTTPException(status_code=404, detail="No downloadable original objects are available.")
 
     return {
-        "download_job_id": dl_job.id,
-        "status": dl_job.status.value,
-        "processed_files": done_count,
-        "total_files": total_count or len(dl_job.photo_ids),
-        "file_size": dl_job.file_size,
-        "download_url": download_url,
-        "expires_at": dl_job.expires_at.isoformat() if dl_job.expires_at else None,
-        "error_message": dl_job.error_message,
+        "total_files": len(items),
+        "expires_in_seconds": max(settings.signed_url_ttl_seconds, 600),
+        "items": items,
     }

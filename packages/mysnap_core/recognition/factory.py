@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -35,11 +34,8 @@ MODEL_SPECS: dict[str, dict[str, str]] = {
 
 
 def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
     with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
+        return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
 def ensure_model_downloaded(model_key: Literal["yunet", "sface", "aurafaces"], models_dir: Path) -> Path:
@@ -111,8 +107,3 @@ def create_recognition_service(
         detection_confidence=cfg.detection_confidence,
         selfie_detection_confidence=cfg.selfie_detection_confidence,
     )
-
-
-@lru_cache(maxsize=1)
-def get_recognition_service() -> FaceRecognitionService:
-    return create_recognition_service()
