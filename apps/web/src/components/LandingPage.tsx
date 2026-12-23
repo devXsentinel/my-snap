@@ -244,14 +244,14 @@ export function LandingPage() {
               </div>
 
               <div className="my-6 space-y-4">
-                <div className="relative border border-white/25 bg-black overflow-hidden aspect-[4/3]">
+                <div className="relative border border-white/25 bg-black overflow-hidden aspect-square">
                   <img
                     src="/images/showcase-selfie.jpg"
                     alt="Biometric selfie scan preview"
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-cover object-[50%_30%]"
                   />
-                  {/* Electric Cobalt Face Bounding Box */}
-                  <div className="absolute top-[18%] left-[31%] h-[54%] w-[38%] border-2 border-[#2F5BFF] pointer-events-none">
+                  {/* Electric Cobalt Face Bounding Box calibrated to YuNet detection */}
+                  <div className="absolute top-[15%] left-[28%] h-[56%] w-[44%] border-2 border-[#2F5BFF] pointer-events-none">
                     <span className="absolute -top-5 left-0 bg-[#2F5BFF] px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase text-white">
                       512-D FACE LOCK
                     </span>
@@ -407,7 +407,7 @@ export function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-            <div className="md:col-span-7 relative border border-[#18181B] bg-[#0B0B0D] aspect-[16/10] overflow-hidden">
+            <div className="md:col-span-7 relative border border-[#18181B] bg-[#0B0B0D] aspect-video overflow-hidden">
               <img
                 src="/images/hero-gala.jpg"
                 alt="Grand reception match showcase"
@@ -416,7 +416,7 @@ export function LandingPage() {
                 }`}
               />
               {afterMode && (
-                <div className="absolute top-[27%] left-[44%] h-20 w-20 border-2 border-[#2F5BFF] shadow-[0_0_0_1px_rgba(255,255,255,0.4)] pointer-events-none">
+                <div className="absolute top-[55.5%] left-[57.8%] h-[10%] w-[5.4%] border-2 border-[#2F5BFF] shadow-[0_0_0_1px_rgba(255,255,255,0.45)] pointer-events-none">
                   <span className="absolute -top-6 left-0 bg-[#2F5BFF] px-2 py-0.5 text-[10px] font-mono font-bold text-white whitespace-nowrap">
                     MATCH 01 • VERIFIED
                   </span>
