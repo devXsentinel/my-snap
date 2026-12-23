@@ -1,7 +1,11 @@
+const configuredApiBase = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+
+// Use same-origin `/api/v1/*` proxy (via Next.js rewrites or Caddy) when configured as
+// localhost/unset so LAN phones and HTTPS setups work without CORS or localhost mismatches.
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL !== undefined
-    ? process.env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
-    : "http://localhost:8000";
+  configuredApiBase && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(configuredApiBase)
+    ? configuredApiBase.replace(/\/$/, "")
+    : "";
 
 export function resolveApiUrl(pathOrUrl: string): string {
   if (!pathOrUrl) return "";

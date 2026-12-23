@@ -60,6 +60,7 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
   const [validation, setValidation] = useState<SelfieValidationResponse | null>(null);
   const [selectedFaceIdx, setSelectedFaceIdx] = useState<number | undefined>(undefined);
   const [dragActive, setDragActive] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   // Search & results
   const [jobId, setJobId] = useState<string>("");
@@ -72,6 +73,92 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+
+  const stopCamera = useCallback(() => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraOpen(false);
+  }, []);
+
+  useEffect(() => {
+    return () => stopCamera();
+  }, [stopCamera]);
+
+  useEffect(() => {
+    if (stage !== "upload") {
+      stopCamera();
+    }
+  }, [stage, stopCamera]);
+
+  useEffect(() => {
+    if (cameraOpen && videoRef.current && cameraStreamRef.current) {
+      videoRef.current.srcObject = cameraStreamRef.current;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [cameraOpen]);
+
+  const handleOpenCamera = async () => {
+    setErrorMsg(null);
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setErrorMsg(
+        "In-browser live camera requires HTTPS or localhost. Opening device camera picker instead."
+      );
+      cameraInputRef.current?.click();
+      return;
+    }
+    try {
+      stopCamera();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false,
+      });
+      setSelfieFile(null);
+      setSelfiePreview(null);
+      setValidation(null);
+      setSelectedFaceIdx(undefined);
+      cameraStreamRef.current = stream;
+      setCameraOpen(true);
+    } catch (err) {
+      if (
+        err instanceof DOMException &&
+        (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")
+      ) {
+        setErrorMsg(
+          "Camera access was blocked. Allow camera permission in your browser bar or choose a photo."
+        );
+        return;
+      }
+      cameraInputRef.current?.click();
+    }
+  };
+
+  const handleCaptureFrame = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const captured = new File([blob], "selfie-camera.jpg", { type: "image/jpeg" });
+        stopCamera();
+        void handleFileChosen(captured);
+      },
+      "image/jpeg",
+      0.92
+    );
+  };
 
   useEffect(() => {
     publicApi
@@ -619,24 +706,28 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                 <div className="space-y-3">
                   <button
                     type="button"
-                    onClick={() => cameraInputRef.current?.click()}
+                    onClick={handleOpenCamera}
                     className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#2F5BFF] px-5 py-3 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-[#1D46E8] cursor-pointer"
                   >
                     <Camera className="h-4 w-4" />
-                    Take Selfie
+                    {cameraOpen ? "Restart Camera" : "Take Selfie"}
                   </button>
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => {
+                      stopCamera();
+                      fileInputRef.current?.click();
+                    }}
                     className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-white/25 bg-white/5 px-5 py-3 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-white/10 cursor-pointer"
                   >
                     <Upload className="h-4 w-4" />
                     Choose Photo
                   </button>
-                  {selfiePreview && (
+                  {(selfiePreview || cameraOpen) && (
                     <button
                       type="button"
                       onClick={() => {
+                        stopCamera();
                         setSelfieFile(null);
                         setSelfiePreview(null);
                         setValidation(null);
@@ -675,7 +766,45 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
 
               {/* RIGHT WHITE SCANNER WORKSPACE */}
               <div className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-between bg-white">
-                {!selfiePreview ? (
+                {cameraOpen ? (
+                  <div className="space-y-5">
+                    <div className="relative border border-[#18181B] bg-[#0B0B0D] aspect-[4/3] overflow-hidden">
+                      <video
+                        ref={videoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="h-full w-full object-cover -scale-x-100"
+                      />
+                      {/* Framing reticle */}
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <div className="h-56 w-44 sm:h-64 sm:w-52 border-2 border-[#2F5BFF] relative">
+                          <span className="absolute -top-6 left-0 bg-[#2F5BFF] px-2 py-0.5 text-[10px] font-mono font-bold uppercase text-white">
+                            LIVE CAMERA // CENTER FACE
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleCaptureFrame}
+                        className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#2F5BFF] py-3.5 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-[#1D46E8] cursor-pointer"
+                      >
+                        <Camera className="h-4 w-4" />
+                        Capture Selfie
+                      </button>
+                      <button
+                        type="button"
+                        onClick={stopCamera}
+                        className="rounded-full border border-[#18181B] px-5 py-3.5 text-xs font-mono font-semibold uppercase tracking-wider text-[#0B0B0D] hover:bg-[#F4F5F7] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : !selfiePreview ? (
                   <div
                     onDragOver={(e) => {
                       e.preventDefault();
