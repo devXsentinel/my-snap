@@ -19,7 +19,7 @@ from packages.eventsnap_core.recognition.calibration import calibrate_from_direc
 from packages.eventsnap_core.recognition.factory import create_recognition_service
 from packages.eventsnap_core.storage.r2_client import create_object_store
 from services.local_indexer.cloud_sync import CloudSyncService
-from services.local_indexer.gdrive_source import GoogleDriveSource
+from services.local_indexer.gdrive_source import GoogleDriveSource, extract_drive_folder_id
 from services.local_indexer.local_source import LocalFolderSource
 from services.local_indexer.pipeline import LocalIndexingPipeline
 
@@ -116,22 +116,31 @@ def index_local(
 @app.command("index-gdrive")
 def index_gdrive(
     event_id: str = typer.Option(..., help="Event ID or slug"),
-    folder_id: str = typer.Option(..., help="Google Drive folder ID"),
+    folder_id: str = typer.Option(..., "--folder-id", "--folder", help="Google Drive folder URL or ID"),
+    recursive: bool = typer.Option(True, help="Traverse nested Google Drive subfolders"),
+    cleanup_cache: bool = typer.Option(
+        False,
+        help="Upload originals to storage during indexing and delete temporary Drive cache files per batch",
+    ),
 ) -> None:
-    """Download images from an authorized Google Drive folder in resumable batches and index."""
+    """Stream images from an authorized Google Drive folder link/ID and index in bounded batches."""
     cfg, db, storage = _deps()
     event = db.get_event(event_id) or db.get_event_by_slug(event_id)
     if not event:
         console.print(f"[red]Event not found:[/red] {event_id}")
         raise typer.Exit(1)
 
+    resolved_folder_id = extract_drive_folder_id(folder_id)
+    db.update_event(event.id, source_type="gdrive", source_ref=resolved_folder_id)
+
+    cache_dir = cfg.data_dir / "gdrive_cache"
     gdrive = GoogleDriveSource(
         client_secrets_path=cfg.gdrive_client_secrets,
         token_path=cfg.gdrive_token_path,
-        download_cache_dir=cfg.data_dir / "gdrive_cache",
+        download_cache_dir=cache_dir,
     )
-    metas = list(gdrive.list_folder_images(folder_id))
-    console.print(f"Found [bold]{len(metas)}[/bold] images in Drive folder {folder_id}")
+    metas = list(gdrive.list_folder_images(resolved_folder_id, recursive=recursive))
+    console.print(f"Found [bold]{len(metas)}[/bold] images in Drive folder {resolved_folder_id}")
 
     def source_gen():
         for m in metas:
@@ -141,8 +150,35 @@ def index_gdrive(
     pipeline = LocalIndexingPipeline(
         settings=cfg, metadata_store=db, object_store=storage, recognition=recognition
     )
-    res = pipeline.run(event_id=event.id, sources=source_gen(), total_hint=len(metas))
-    console.print(f"[green]Drive indexing complete:[/green] faces={res.detected_faces}, ver={res.index_version}")
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        TextColumn("{task.completed}/{task.total}"),
+        TimeRemainingColumn(),
+        console=console,
+    ) as prog:
+        task = prog.add_task("Streaming & indexing Drive photos...", total=max(1, len(metas)))
+
+        def on_prog(snap):
+            prog.update(
+                task,
+                completed=snap.processed_images,
+                description=f"Drive Indexing ({snap.images_per_sec:.1f} img/s | {snap.detected_faces} faces)",
+            )
+
+        res = pipeline.run(
+            event_id=event.id,
+            sources=source_gen(),
+            total_hint=len(metas),
+            progress_callback=on_prog,
+            upload_originals=cleanup_cache,
+            cleanup_cache_dir=cache_dir if cleanup_cache else None,
+        )
+    console.print(
+        f"[green]Drive indexing complete:[/green] processed={res.processed_images} "
+        f"faces={res.detected_faces} failed={res.failed_images} ver={res.index_version}"
+    )
 
 
 @app.command("retry-failed")
@@ -199,8 +235,8 @@ def sync_cloud(
         admin_token=admin_token,
     )
     console.print(
-        f"[green]Cloud sync complete[/green] uploaded={res.uploaded_originals} "
-        f"skipped={res.skipped_existing} version={res.index_version}"
+        f"[green]Cloud sync complete[/green] originals={res.uploaded_originals} "
+        f"thumbnails={res.uploaded_thumbnails} skipped={res.skipped_existing} version={res.index_version}"
     )
 
 

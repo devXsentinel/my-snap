@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import gc
+import mimetypes
 import time
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Iterator, Optional
 
 import numpy as np
 import psutil
@@ -120,7 +122,13 @@ class LocalIndexingPipeline:
         with self._lock:
             return self._latest_progress
 
-    def _prepare_one(self, event_id: str, src: SourcePhoto) -> _PreparedPhoto:
+    def _prepare_one(
+        self,
+        event_id: str,
+        src: SourcePhoto,
+        *,
+        upload_originals: bool = False,
+    ) -> _PreparedPhoto:
         """Hash, deduplicate, validate, decode, and generate thumbnail on worker thread."""
         try:
             content_hash = compute_file_sha256(src.local_path)
@@ -147,6 +155,10 @@ class LocalIndexingPipeline:
             r2_key = f"originals/{event_id}/{photo.id}{ext}"
             thumb_key = f"thumbnails/{event_id}/{photo.id}.webp"
             self.storage.put_bytes(thumb_key, thumb_bytes, content_type="image/webp")
+
+            if upload_originals and not self.storage.exists(r2_key):
+                ctype, _ = mimetypes.guess_type(str(src.local_path))
+                self.storage.put_file(r2_key, src.local_path, content_type=ctype or "image/jpeg")
 
             photo.width = width
             photo.height = height
@@ -183,6 +195,30 @@ class LocalIndexingPipeline:
                 return store
         return FaissVectorStore(dim=self.recognition.embedding_dim, index_type="flat")
 
+    @staticmethod
+    def _iter_batches(sources: Iterable[SourcePhoto], batch_size: int) -> Iterator[list[SourcePhoto]]:
+        it = iter(sources)
+        while True:
+            chunk = list(islice(it, batch_size))
+            if not chunk:
+                break
+            yield chunk
+
+    def _safe_cleanup_cached_file(self, item: _PreparedPhoto, cleanup_cache_dir: Optional[Path]) -> None:
+        """Delete temporary Drive cache files only after confirming object upload."""
+        if not cleanup_cache_dir:
+            return
+        local_path = item.source.local_path.resolve()
+        cache_root = cleanup_cache_dir.resolve()
+        if not str(local_path).startswith(str(cache_root)):
+            return
+        r2_key = item.photo.r2_object_key
+        if r2_key and self.storage.exists(r2_key) and local_path.is_file():
+            try:
+                local_path.unlink()
+            except OSError:
+                pass
+
     def run(
         self,
         *,
@@ -191,6 +227,8 @@ class LocalIndexingPipeline:
         total_hint: Optional[int] = None,
         progress_callback: Optional[Callable[[IndexingProgress], None]] = None,
         publish_bundle: bool = True,
+        upload_originals: bool = False,
+        cleanup_cache_dir: Optional[Path] = None,
     ) -> IndexingProgress:
         """Execute bounded-concurrency batch indexing and export a versioned FAISS bundle."""
         self._cancel_event.clear()
@@ -205,8 +243,7 @@ class LocalIndexingPipeline:
         work_dir = self.settings.index_dir / event_id / "working"
         next_ref = self.db.get_max_embedding_ref(event_id) + 1
 
-        source_list = list(sources)
-        total = total_hint if total_hint is not None else len(source_list)
+        total = total_hint if total_hint is not None else 0
         run_id = self.db.create_indexing_run(event_id, total, self.recognition.model_version)
 
         processed = 0
@@ -251,7 +288,7 @@ class LocalIndexingPipeline:
         batch_size = self.settings.index_batch_size
         try:
             with ThreadPoolExecutor(max_workers=self.settings.index_concurrency) as pool:
-                for start in range(0, len(source_list), batch_size):
+                for chunk in self._iter_batches(sources, batch_size):
                     # Respect pause & cancel
                     while not self._pause_event.is_set():
                         self.db.update_event(event_id, status=EventStatus.PAUSED)
@@ -275,9 +312,15 @@ class LocalIndexingPipeline:
                         return emit("cancelled")
 
                     batch_num += 1
-                    chunk = source_list[start : start + batch_size]
+                    if total_hint is None:
+                        total += len(chunk)
                     prepared_items = list(
-                        pool.map(lambda s: self._prepare_one(event_id, s), chunk)
+                        pool.map(
+                            lambda s: self._prepare_one(
+                                event_id, s, upload_originals=upload_originals
+                            ),
+                            chunk,
+                        )
                     )
 
                     # Detect faces across the batch and accumulate aligned crops for batched GPU inference
@@ -359,6 +402,12 @@ class LocalIndexingPipeline:
                             detected_faces_total += len(frows)
                             processed += 1
                         self.db.save_faces(all_face_rows)
+
+                    # Clean up Drive cache files if enabled and original is verified in object store
+                    if cleanup_cache_dir:
+                        for item in prepared_items:
+                            if not item.error:
+                                self._safe_cleanup_cached_file(item, cleanup_cache_dir)
 
                     # Free raw decoded images immediately after batch completes
                     prepared_items.clear()

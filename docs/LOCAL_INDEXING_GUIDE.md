@@ -16,8 +16,8 @@ Or run headless via CLI:
 # 2. Index a local folder (supports pause/resume via SQLite manifest)
 .\.venv\Scripts\python.exe -m services.local_indexer.cli index-local --event-id annual-gala-2026 --folder "D:\Events\GalaOriginals"
 
-# Or index directly from Google Drive in resumable batches
-.\.venv\Scripts\python.exe -m services.local_indexer.cli index-gdrive --event-id annual-gala-2026 --folder-id "<DRIVE_FOLDER_ID>"
+# Or index directly from a Google Drive folder link/ID (with recursive subfolders & optional cache cleanup)
+.\.venv\Scripts\python.exe -m services.local_indexer.cli index-gdrive --event-id annual-gala-2026 --folder "https://drive.google.com/drive/folders/<DRIVE_FOLDER_ID>?usp=sharing" --cleanup-cache
 
 # 3. Retry any corrupted/failed images
 .\.venv\Scripts\python.exe -m services.local_indexer.cli retry-failed --event-id annual-gala-2026

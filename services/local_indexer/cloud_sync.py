@@ -16,12 +16,14 @@ from packages.eventsnap_core.db.models import AuditLogEntry, EventStatus, Indexi
 from packages.eventsnap_core.index.bundle import IndexBundleManager
 from packages.eventsnap_core.index.faiss_store import FaissVectorStore
 from packages.eventsnap_core.storage.base import ObjectStore
+from services.local_indexer.thumbnails import generate_webp_thumbnail, validate_and_decode_image
 
 
 @dataclass(slots=True)
 class SyncResult:
     event_id: str
     uploaded_originals: int
+    uploaded_thumbnails: int
     skipped_existing: int
     failed_uploads: int
     index_version: Optional[str]
@@ -42,6 +44,26 @@ class CloudSyncService:
         self.db = metadata_store
         self.storage = object_store
 
+    def _ensure_thumbnail_uploaded(self, photo) -> int:
+        """Upload cached local thumbnail or regenerate from local_path if missing in cloud store."""
+        thumb_key = photo.thumbnail_key or f"thumbnails/{photo.event_id}/{photo.id}.webp"
+        if self.storage.exists(thumb_key):
+            return 0
+        cached_thumb = self.settings.local_objects_dir / thumb_key
+        if cached_thumb.is_file():
+            self.storage.put_file(thumb_key, cached_thumb, content_type="image/webp")
+            return 1
+        if photo.local_path and Path(photo.local_path).is_file():
+            bgr, _, _ = validate_and_decode_image(Path(photo.local_path))
+            thumb_bytes = generate_webp_thumbnail(
+                bgr,
+                max_size=self.settings.thumbnail_max_size,
+                quality=self.settings.thumbnail_quality,
+            )
+            self.storage.put_bytes(thumb_key, thumb_bytes, content_type="image/webp")
+            return 1
+        return 0
+
     def sync_event(
         self,
         event_id: str,
@@ -58,27 +80,38 @@ class CloudSyncService:
 
         photos = self.db.list_photos(event_id, status=IndexingStatus.INDEXED, limit=200_000)
         uploaded = 0
+        uploaded_thumbs = 0
         skipped = 0
         failed = 0
         total = len(photos)
 
         def upload_one(idx_photo):
             idx, photo = idx_photo
-            if not photo.local_path or not Path(photo.local_path).is_file():
-                return "failed"
-            key = photo.r2_object_key or f"originals/{event_id}/{photo.id}{Path(photo.local_path).suffix.lower() or '.jpg'}"
+            thumb_uploaded = 0
+            try:
+                thumb_uploaded = self._ensure_thumbnail_uploaded(photo)
+            except Exception:
+                pass
+
+            key = (
+                photo.r2_object_key
+                or f"originals/{event_id}/{photo.id}{Path(photo.local_path or '.jpg').suffix.lower() or '.jpg'}"
+            )
             if self.storage.exists(key):
                 status = "skipped"
-            else:
+            elif photo.local_path and Path(photo.local_path).is_file():
                 ctype, _ = mimetypes.guess_type(photo.local_path)
                 self.storage.put_file(key, Path(photo.local_path), content_type=ctype or "image/jpeg")
                 status = "uploaded"
+            else:
+                status = "failed"
             if progress_cb:
                 progress_cb(idx + 1, total)
-            return status
+            return status, thumb_uploaded
 
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
-            for outcome in pool.map(upload_one, enumerate(photos)):
+            for outcome, thumb_inc in pool.map(upload_one, enumerate(photos)):
+                uploaded_thumbs += thumb_inc
                 if outcome == "uploaded":
                     uploaded += 1
                 elif outcome == "skipped":
@@ -122,14 +155,15 @@ class CloudSyncService:
                 event_id=event_id,
                 action="cloud_sync_completed",
                 details_json=(
-                    f'{{"uploaded": {uploaded}, "skipped": {skipped}, '
-                    f'"failed": {failed}, "version": "{index_version or ""}"}}'
+                    f'{{"uploaded_originals": {uploaded}, "uploaded_thumbnails": {uploaded_thumbs}, '
+                    f'"skipped": {skipped}, "failed": {failed}, "version": "{index_version or ""}"}}'
                 ),
             )
         )
         return SyncResult(
             event_id=event_id,
             uploaded_originals=uploaded,
+            uploaded_thumbnails=uploaded_thumbs,
             skipped_existing=skipped,
             failed_uploads=failed,
             index_version=index_version,

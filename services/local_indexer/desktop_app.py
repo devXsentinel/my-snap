@@ -15,7 +15,7 @@ from packages.eventsnap_core.db.sqlite_repo import SQLiteMetadataStore
 from packages.eventsnap_core.recognition.factory import create_recognition_service
 from packages.eventsnap_core.storage.r2_client import create_object_store
 from services.local_indexer.cloud_sync import CloudSyncService
-from services.local_indexer.gdrive_source import GoogleDriveSource
+from services.local_indexer.gdrive_source import GoogleDriveSource, extract_drive_folder_id
 from services.local_indexer.local_source import LocalFolderSource
 from services.local_indexer.pipeline import IndexingProgress, LocalIndexingPipeline
 
@@ -105,11 +105,30 @@ class EventSnapDesktopApp(ctk.CTk):
         ctk.CTkLabel(src_card, text="1. Photo Source & Google Drive", font=ctk.CTkFont(size=15, weight="bold")).pack(anchor="w", padx=18, pady=(14, 8))
 
         btn_row = ctk.CTkFrame(src_card, fg_color="transparent")
-        btn_row.pack(fill="x", padx=18, pady=(0, 14))
+        btn_row.pack(fill="x", padx=18, pady=(0, 8))
         ctk.CTkButton(btn_row, text="Browse Local Folder", fg_color="#1F2433", hover_color="#2C3347", command=self._choose_folder).pack(side="left", padx=(0, 10))
         ctk.CTkButton(btn_row, text="Connect Google Drive", fg_color="#1F2433", hover_color="#2C3347", command=self._connect_gdrive).pack(side="left", padx=(0, 10))
         self.folder_label = ctk.CTkLabel(btn_row, text="No folder selected", text_color="#94A3B8")
         self.folder_label.pack(side="left", padx=8)
+
+        drive_row = ctk.CTkFrame(src_card, fg_color="transparent")
+        drive_row.pack(fill="x", padx=18, pady=(0, 14))
+        self.drive_entry = ctk.CTkEntry(
+            drive_row,
+            placeholder_text="Or paste Google Drive folder link / ID (https://drive.google.com/drive/folders/...)",
+            fg_color="#181B24",
+            border_color="#2D3343",
+        )
+        self.drive_entry.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        self.cleanup_var = ctk.BooleanVar(value=True)
+        self.cleanup_chk = ctk.CTkCheckBox(
+            drive_row,
+            text="Stream to R2 & clean Drive cache",
+            variable=self.cleanup_var,
+            checkbox_width=18,
+            checkbox_height=18,
+        )
+        self.cleanup_chk.pack(side="right")
 
         # Step 2: Controls
         ctrl_card = ctk.CTkFrame(main, fg_color="#11131A", border_width=1, border_color="#1F2433", corner_radius=12)
@@ -200,8 +219,12 @@ class EventSnapDesktopApp(ctk.CTk):
             messagebox.showerror("Google Drive OAuth", str(exc))
 
     def _start_indexing(self) -> None:
-        if not self.selected_event_id or not self.selected_folder:
-            messagebox.showwarning("Missing Selection", "Select an event and a local folder first.")
+        drive_input = self.drive_entry.get().strip()
+        if not self.selected_event_id or (not self.selected_folder and not drive_input):
+            messagebox.showwarning(
+                "Missing Selection",
+                "Select an event and either choose a local folder or paste a Google Drive folder link/ID.",
+            )
             return
         self.start_btn.configure(state="disabled")
         self.pause_btn.configure(state="normal", text="Pause")
@@ -213,21 +236,43 @@ class EventSnapDesktopApp(ctk.CTk):
                     self._log("Loading ONNX recognition models...")
                     self.recognition = create_recognition_service(self.cfg)
                     self._log(f"Model ready: {self.recognition.model_version} ({self.recognition.embedder.execution_provider})")
-                src = LocalFolderSource(self.selected_folder)
-                total = src.count_photos()
-                self._log(f"Discovered {total} images. Starting batch indexing...")
+
                 self.pipeline = LocalIndexingPipeline(
                     settings=self.cfg,
                     metadata_store=self.db,
                     object_store=self.storage,
                     recognition=self.recognition,
                 )
-                res = self.pipeline.run(
-                    event_id=self.selected_event_id,
-                    sources=src.iter_photos(),
-                    total_hint=total,
-                    progress_callback=self._on_progress,
-                )
+
+                if drive_input:
+                    folder_id = extract_drive_folder_id(drive_input)
+                    cache_dir = self.cfg.data_dir / "gdrive_cache"
+                    gdrive = GoogleDriveSource(
+                        client_secrets_path=self.cfg.gdrive_client_secrets,
+                        token_path=self.cfg.gdrive_token_path,
+                        download_cache_dir=cache_dir,
+                    )
+                    metas = list(gdrive.list_folder_images(folder_id, recursive=True))
+                    self._log(f"Discovered {len(metas)} Drive images in {folder_id}. Streaming batches...")
+                    cleanup = bool(self.cleanup_var.get())
+                    res = self.pipeline.run(
+                        event_id=self.selected_event_id,
+                        sources=(gdrive.download_image_resumable(self.selected_event_id, m) for m in metas),
+                        total_hint=len(metas),
+                        progress_callback=self._on_progress,
+                        upload_originals=cleanup,
+                        cleanup_cache_dir=cache_dir if cleanup else None,
+                    )
+                else:
+                    src = LocalFolderSource(self.selected_folder)
+                    total = src.count_photos()
+                    self._log(f"Discovered {total} local images. Starting batch indexing...")
+                    res = self.pipeline.run(
+                        event_id=self.selected_event_id,
+                        sources=src.iter_photos(),
+                        total_hint=total,
+                        progress_callback=self._on_progress,
+                    )
                 self._log(f"Indexing finished: status={res.status}, faces={res.detected_faces}, version={res.index_version}")
             except Exception as exc:
                 self._log(f"ERROR: {exc}")
