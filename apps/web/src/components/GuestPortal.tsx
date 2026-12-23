@@ -75,6 +75,7 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const cameraStreamRef = useRef<MediaStream | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
 
   const stopCamera = useCallback(() => {
     if (cameraStreamRef.current) {
@@ -492,6 +493,47 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
           </div>
         )}
 
+        {stage !== "results" && (
+          <div className="mb-6 border border-[#18181B] bg-white px-4 py-3">
+            <div className="grid grid-cols-4 gap-2 text-[10px] font-mono uppercase tracking-wider">
+              {[
+                { key: "welcome", label: "01 Event" },
+                { key: "consent", label: "02 Consent" },
+                { key: "upload", label: "03 Selfie" },
+                { key: "searching", label: "04 Scan" },
+              ].map((s, idx) => {
+                const order = ["welcome", "consent", "upload", "searching", "results"];
+                const currentIdx = order.indexOf(stage);
+                const active = currentIdx === idx;
+                const done = currentIdx > idx;
+                return (
+                  <div key={s.key} className="space-y-1.5">
+                    <div
+                      className={`truncate ${
+                        active
+                          ? "text-[#2F5BFF] font-bold"
+                          : done
+                          ? "text-[#0B0B0D] font-semibold"
+                          : "text-[#52525B]"
+                      }`}
+                    >
+                      {s.label}
+                    </div>
+                    <div className="h-1 w-full bg-[#E4E4E7] overflow-hidden">
+                      <motion.div
+                        initial={false}
+                        animate={{ width: done || active ? "100%" : "0%" }}
+                        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                        className={`h-full ${done ? "bg-[#0B0B0D]" : "bg-[#2F5BFF]"}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <AnimatePresence mode="wait">
           {/* STAGE 1: SCREEN 02 — ARCHITECTURAL EVENTS DIRECTORY */}
           {stage === "welcome" && (
@@ -684,13 +726,13 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
               exit={{ opacity: 0 }}
               className="border border-[#18181B] bg-white grid grid-cols-1 lg:grid-cols-12"
             >
-              {/* LEFT BLACK ARCHITECTURAL RAIL */}
-              <div className="lg:col-span-5 bg-[#0B0B0D] text-white p-7 sm:p-10 flex flex-col justify-between gap-6">
+              {/* LEFT BLACK ARCHITECTURAL RAIL (BELOW SCANNER ON MOBILE, LEFT ON DESKTOP) */}
+              <div className="order-2 lg:order-1 lg:col-span-5 bg-[#0B0B0D] text-white p-5 sm:p-10 flex flex-col justify-between gap-5 sm:gap-6">
                 <div>
-                  <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400 mb-3">
+                  <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400 mb-2 sm:mb-3">
                     STEP 03 // BIOMETRIC SCAN
                   </div>
-                  <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase tracking-tight leading-[1.02] mb-5">
+                  <h1 className="font-display text-2xl sm:text-4xl font-bold uppercase tracking-tight leading-[1.02] mb-4 sm:mb-5">
                     Align Your Face Within the Bounds
                   </h1>
                   <span className="inline-flex items-center gap-2 rounded-full bg-[#22C55E] px-3 py-1 text-[10px] font-mono font-bold uppercase text-[#0B0B0D]">
@@ -698,19 +740,19 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                     ZERO-STORAGE PRIVACY
                   </span>
 
-                  <p className="text-xs leading-relaxed text-zinc-400 mt-5">
+                  <p className="text-xs leading-relaxed text-zinc-400 mt-4 sm:mt-5">
                     Use good front lighting without heavy sunglasses or masks. Multi-face selfies let you tap your exact face before scanning.
                   </p>
                 </div>
 
-                <div className="space-y-3">
+                <div className="grid grid-cols-2 lg:grid-cols-1 gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={handleOpenCamera}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#2F5BFF] px-5 py-3 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-[#1D46E8] cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#2F5BFF] px-4 py-3 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-[#1D46E8] active:scale-[0.98] transition cursor-pointer min-h-[46px]"
                   >
-                    <Camera className="h-4 w-4" />
-                    {cameraOpen ? "Restart Camera" : "Take Selfie"}
+                    <Camera className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{cameraOpen ? "Restart" : "Take Selfie"}</span>
                   </button>
                   <button
                     type="button"
@@ -718,10 +760,10 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                       stopCamera();
                       fileInputRef.current?.click();
                     }}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-white/25 bg-white/5 px-5 py-3 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-white/10 cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-white/25 bg-white/5 px-4 py-3 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-white/10 active:scale-[0.98] transition cursor-pointer min-h-[46px]"
                   >
-                    <Upload className="h-4 w-4" />
-                    Choose Photo
+                    <Upload className="h-4 w-4 shrink-0" />
+                    <span className="truncate">Choose Photo</span>
                   </button>
                   {(selfiePreview || cameraOpen) && (
                     <button
@@ -733,7 +775,7 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                         setValidation(null);
                         setSelectedFaceIdx(undefined);
                       }}
-                      className="w-full inline-flex items-center justify-center gap-1.5 pt-2 text-[11px] font-mono uppercase tracking-wider text-zinc-400 hover:text-white cursor-pointer"
+                      className="col-span-2 lg:col-span-1 w-full inline-flex items-center justify-center gap-1.5 pt-2 text-[11px] font-mono uppercase tracking-wider text-zinc-400 hover:text-white cursor-pointer min-h-[40px]"
                     >
                       <RefreshCw className="h-3 w-3" />
                       Clear &amp; Retake
@@ -764,8 +806,8 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                 />
               </div>
 
-              {/* RIGHT WHITE SCANNER WORKSPACE */}
-              <div className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-between bg-white">
+              {/* RIGHT WHITE SCANNER WORKSPACE (FIRST ON MOBILE SO CAMERA/DROPZONE IS IMMEDIATELY VISIBLE) */}
+              <div className="order-1 lg:order-2 lg:col-span-7 p-5 sm:p-10 flex flex-col justify-between bg-white">
                 {cameraOpen ? (
                   <div className="space-y-5">
                     <div className="relative border border-[#18181B] bg-[#0B0B0D] aspect-[4/3] overflow-hidden">
@@ -982,9 +1024,9 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
               animate={{ opacity: 1 }}
               className="min-h-screen flex flex-col lg:flex-row bg-white"
             >
-              {/* LEFT STICKY JET-BLACK ACTION RAIL */}
-              <aside className="lg:w-72 xl:w-80 shrink-0 bg-[#0B0B0D] text-white border-b lg:border-b-0 lg:border-r border-[#18181B] p-6 flex flex-col justify-between gap-6 lg:sticky lg:top-0 lg:h-screen">
-                <div className="space-y-6">
+              {/* LEFT STICKY JET-BLACK ACTION RAIL (COMPACT HEADER ON MOBILE, FULL RAIL ON DESKTOP) */}
+              <aside className="lg:w-72 xl:w-80 shrink-0 bg-[#0B0B0D] text-white border-b lg:border-b-0 lg:border-r border-[#18181B] p-4 sm:p-6 flex flex-col justify-between gap-4 lg:gap-6 lg:sticky lg:top-0 lg:h-screen">
+                <div className="space-y-4 lg:space-y-6">
                   <div className="flex items-center justify-between">
                     <a href="/" className="cursor-pointer">
                       <BrandWordmark dark />
@@ -994,17 +1036,27 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                     </span>
                   </div>
 
-                  <div className="border-t border-white/15 pt-5">
-                    <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400 mb-1">
-                      EVENT ARCHIVE
+                  <div className="border-t border-white/15 pt-3 lg:pt-5 flex lg:block items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400 mb-0.5">
+                        EVENT ARCHIVE
+                      </div>
+                      <h1 className="font-display text-lg lg:text-xl font-bold uppercase tracking-tight">
+                        {eventInfo?.name}
+                      </h1>
                     </div>
-                    <h1 className="font-display text-xl font-bold uppercase tracking-tight">
-                      {eventInfo?.name}
-                    </h1>
+                    <button
+                      type="button"
+                      onClick={() => setStage("upload")}
+                      className="lg:hidden inline-flex items-center gap-1.5 border border-white/25 px-3 py-2 text-[10px] font-mono uppercase text-white cursor-pointer"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      New Selfie
+                    </button>
                   </div>
 
                   {selfiePreview && (
-                    <div className="flex items-center gap-3 border border-white/20 bg-white/[0.03] p-2.5">
+                    <div className="hidden lg:flex items-center gap-3 border border-white/20 bg-white/[0.03] p-2.5">
                       <img
                         src={selfiePreview}
                         alt="Guest reference"
@@ -1022,7 +1074,7 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                   )}
 
                   {matches.length > 0 && (
-                    <div className="space-y-2.5">
+                    <div className="hidden lg:block space-y-2.5">
                       <button
                         type="button"
                         disabled={batchDownload?.status === "downloading"}
@@ -1128,10 +1180,10 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
               </aside>
 
               {/* RIGHT WHITE ARCHITECTURAL GALLERY WORKSPACE */}
-              <div className="flex-1 min-w-0 bg-white">
+              <div className="flex-1 min-w-0 bg-white pb-24 lg:pb-0">
                 {/* Filter Tabs Header */}
-                <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-[#18181B] px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-2 overflow-x-auto">
+                <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-[#18181B] px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto">
                     {(
                       [
                         { id: "all", label: `ALL (${matches.length})` },
@@ -1145,17 +1197,40 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                           key={tab.id}
                           type="button"
                           onClick={() => setGalleryFilter(tab.id)}
-                          className={`px-3.5 py-1.5 text-[11px] font-mono font-semibold uppercase tracking-wider border transition-colors whitespace-nowrap cursor-pointer ${
+                          className={`relative px-3.5 py-2 text-[11px] font-mono font-semibold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer min-h-[36px] ${
                             active
-                              ? "border-[#2F5BFF] bg-[#2F5BFF] text-white"
-                              : "border-transparent text-[#52525B] hover:border-[#E4E4E7] hover:text-[#0B0B0D]"
+                              ? "text-white"
+                              : "text-[#52525B] hover:text-[#0B0B0D]"
                           }`}
                         >
-                          {tab.label}
+                          {active && (
+                            <motion.span
+                              layoutId="gallery-filter-pill"
+                              transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                              className="absolute inset-0 bg-[#2F5BFF]"
+                            />
+                          )}
+                          <span className="relative z-10">{tab.label}</span>
                         </button>
                       );
                     })}
                   </div>
+
+                  {matches.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedIds.size === matches.length) {
+                          setSelectedIds(new Set());
+                        } else {
+                          setSelectedIds(new Set(matches.map((m) => m.photo_id)));
+                        }
+                      }}
+                      className="lg:hidden shrink-0 inline-flex items-center gap-1 border border-[#18181B] px-2.5 py-1.5 text-[10px] font-mono font-semibold uppercase cursor-pointer"
+                    >
+                      {selectedIds.size === matches.length ? "Clear" : "Select All"}
+                    </button>
+                  )}
 
                   {matches.length === 0 && (
                     <button
@@ -1168,9 +1243,9 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                   )}
                 </div>
 
-                <div className="p-5 sm:p-8">
+                <div className="p-4 sm:p-8">
                   {filteredMatches.length === 0 ? (
-                    <div className="border border-dashed border-[#D4D4D8] bg-[#FAFAFA] p-14 text-center">
+                    <div className="border border-dashed border-[#D4D4D8] bg-[#FAFAFA] p-12 text-center">
                       <p className="font-display text-xl font-bold uppercase text-[#0B0B0D] mb-2">
                         {matches.length === 0
                           ? "No Matching Photographs Found"
@@ -1200,13 +1275,20 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                       )}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
                       {filteredMatches.map((item, idx) => {
                         const checked = selectedIds.has(item.photo_id);
                         const thumbSrc = item.thumbnail_url ? resolveApiUrl(item.thumbnail_url) : "";
                         return (
-                          <div
+                          <motion.div
                             key={item.photo_id}
+                            initial={reduced ? undefined : { opacity: 0, y: 12 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{
+                              duration: 0.35,
+                              delay: Math.min(idx * 0.035, 0.28),
+                              ease: [0.16, 1, 0.3, 1],
+                            }}
                             className={`border bg-white group transition-all ${
                               checked
                                 ? "border-[#2F5BFF] ring-2 ring-[#2F5BFF]"
@@ -1233,18 +1315,18 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                                 MATCH {String(idx + 1).padStart(2, "0")}
                               </span>
 
-                              {/* Top-Right Selection Checkbox */}
+                              {/* Top-Right Selection Checkbox (40px touch target) */}
                               <button
                                 type="button"
                                 onClick={() => toggleSelection(item.photo_id)}
                                 aria-label={`Select ${item.filename}`}
-                                className={`absolute top-2.5 right-2.5 h-6 w-6 flex items-center justify-center border transition-colors cursor-pointer ${
+                                className={`absolute top-2 right-2 h-8 w-8 flex items-center justify-center border transition-colors cursor-pointer ${
                                   checked
                                     ? "bg-[#2F5BFF] border-[#2F5BFF] text-white"
-                                    : "bg-white/90 border-[#18181B] text-transparent hover:bg-white"
+                                    : "bg-white/95 border-[#18181B] text-transparent hover:bg-white"
                                 }`}
                               >
-                                <Check className="h-3.5 w-3.5" />
+                                <Check className="h-4 w-4" />
                               </button>
                             </div>
 
@@ -1264,60 +1346,103 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                                   type="button"
                                   onClick={() => setLightboxIdx(idx)}
                                   aria-label="Full screen"
-                                  className="h-8 w-8 border border-[#D4D4D8] hover:border-[#18181B] flex items-center justify-center text-[#0B0B0D] cursor-pointer"
+                                  className="h-9 w-9 border border-[#D4D4D8] hover:border-[#18181B] flex items-center justify-center text-[#0B0B0D] active:scale-95 transition cursor-pointer"
                                 >
-                                  <Maximize2 className="h-3.5 w-3.5" />
+                                  <Maximize2 className="h-4 w-4" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleDownloadSingle(item.photo_id)}
                                   aria-label="Download original"
-                                  className="h-8 w-8 bg-[#2F5BFF] hover:bg-[#1D46E8] flex items-center justify-center text-white cursor-pointer"
+                                  className="h-9 w-9 bg-[#2F5BFF] hover:bg-[#1D46E8] flex items-center justify-center text-white active:scale-95 transition cursor-pointer"
                                 >
-                                  <Download className="h-3.5 w-3.5" />
+                                  <Download className="h-4 w-4" />
                                 </button>
                               </div>
                             </div>
-                          </div>
+                          </motion.div>
                         );
                       })}
                     </div>
                   )}
                 </div>
               </div>
+
+              {/* STICKY MOBILE BOTTOM ACTION DOCK */}
+              {matches.length > 0 && (
+                <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0B0B0D]/95 backdrop-blur-md border-t border-white/15 px-4 py-3 flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={batchDownload?.status === "downloading"}
+                    onClick={() => handleBatchDownload(true)}
+                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#2F5BFF] py-3 px-4 text-[11px] font-mono font-semibold uppercase tracking-wider text-white active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Save All ({matches.length})
+                  </button>
+                  {selectedIds.size > 0 && (
+                    <button
+                      type="button"
+                      disabled={batchDownload?.status === "downloading"}
+                      onClick={() => handleBatchDownload(false)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-white/30 bg-white/10 py-3 px-4 text-[11px] font-mono font-semibold uppercase tracking-wider text-white active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                    >
+                      <FolderDown className="h-3.5 w-3.5" />
+                      Selected ({selectedIds.size})
+                    </button>
+                  )}
+                </div>
+              )}
             </motion.section>
           )}
         </AnimatePresence>
       </main>
 
-      {/* FULLSCREEN LIGHTBOX */}
+      {/* FULLSCREEN SWIPE-ENABLED LIGHTBOX */}
       <AnimatePresence>
         {lightboxIdx !== null && filteredMatches[lightboxIdx] && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            onTouchStart={(e) => {
+              touchStartXRef.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              const startX = touchStartXRef.current;
+              const endX = e.changedTouches[0]?.clientX ?? null;
+              touchStartXRef.current = null;
+              if (startX === null || endX === null) return;
+              const delta = endX - startX;
+              if (Math.abs(delta) < 50) return;
+              if (delta < 0) {
+                setLightboxIdx((lightboxIdx + 1) % filteredMatches.length);
+              } else {
+                setLightboxIdx((lightboxIdx - 1 + filteredMatches.length) % filteredMatches.length);
+              }
+            }}
             className="fixed inset-0 z-50 bg-[#0B0B0D]/95 flex flex-col justify-between p-4 sm:p-8 text-white"
           >
-            <div className="flex items-center justify-between border-b border-white/15 pb-4">
-              <div className="text-xs sm:text-sm font-mono">
+            <div className="flex items-center justify-between border-b border-white/15 pb-3 sm:pb-4 gap-3">
+              <div className="text-xs sm:text-sm font-mono truncate">
                 {String(lightboxIdx + 1).padStart(2, "0")} /{" "}
                 {String(filteredMatches.length).padStart(2, "0")} —{" "}
                 {filteredMatches[lightboxIdx].filename}
               </div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => handleDownloadSingle(filteredMatches[lightboxIdx].photo_id)}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#2F5BFF] px-5 py-2 text-xs font-mono font-semibold uppercase text-white hover:bg-[#1D46E8] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#2F5BFF] px-4 sm:px-5 py-2 text-[11px] sm:text-xs font-mono font-semibold uppercase text-white hover:bg-[#1D46E8] cursor-pointer min-h-[40px]"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Save Original
+                  <span className="hidden sm:inline">Save Original</span>
+                  <span className="sm:hidden">Save</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setLightboxIdx(null)}
-                  className="h-9 w-9 border border-white/25 flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
+                  className="h-10 w-10 border border-white/25 flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1330,23 +1455,29 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                 onClick={() =>
                   setLightboxIdx((lightboxIdx - 1 + filteredMatches.length) % filteredMatches.length)
                 }
-                className="absolute left-2 h-11 w-11 border border-white/25 bg-[#0B0B0D]/80 hover:bg-[#2F5BFF] flex items-center justify-center text-white cursor-pointer"
+                aria-label="Previous photo"
+                className="absolute left-1 sm:left-2 z-10 h-11 w-11 border border-white/25 bg-[#0B0B0D]/80 hover:bg-[#2F5BFF] flex items-center justify-center text-white cursor-pointer"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
 
               {filteredMatches[lightboxIdx].thumbnail_url && (
-                <img
+                <motion.img
+                  key={filteredMatches[lightboxIdx].photo_id}
+                  initial={reduced ? undefined : { opacity: 0.4, scale: 0.97 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.2 }}
                   src={resolveApiUrl(filteredMatches[lightboxIdx].thumbnail_url!)}
                   alt={filteredMatches[lightboxIdx].filename}
-                  className="max-h-[78vh] max-w-[86vw] object-contain border border-white/20"
+                  className="max-h-[75vh] max-w-[92vw] sm:max-w-[84vw] object-contain border border-white/20"
                 />
               )}
 
               <button
                 type="button"
                 onClick={() => setLightboxIdx((lightboxIdx + 1) % filteredMatches.length)}
-                className="absolute right-2 h-11 w-11 border border-white/25 bg-[#0B0B0D]/80 hover:bg-[#2F5BFF] flex items-center justify-center text-white cursor-pointer"
+                aria-label="Next photo"
+                className="absolute right-1 sm:right-2 z-10 h-11 w-11 border border-white/25 bg-[#0B0B0D]/80 hover:bg-[#2F5BFF] flex items-center justify-center text-white cursor-pointer"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>

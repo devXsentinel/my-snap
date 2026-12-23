@@ -276,14 +276,19 @@ export function AdminDashboard() {
                   key={item.id}
                   type="button"
                   onClick={() => setSection(item.id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer ${
-                    active
-                      ? "bg-[#2F5BFF] text-white font-semibold"
-                      : "text-zinc-400 hover:text-white hover:bg-white/[0.06]"
+                  className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer ${
+                    active ? "text-white font-semibold" : "text-zinc-400 hover:text-white"
                   }`}
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  {item.label}
+                  {active && (
+                    <motion.span
+                      layoutId="admin-nav-pill"
+                      transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                      className="absolute inset-0 bg-[#2F5BFF]"
+                    />
+                  )}
+                  <Icon className="relative z-10 h-4 w-4 shrink-0" />
+                  <span className="relative z-10">{item.label}</span>
                 </button>
               );
             })}
@@ -352,7 +357,7 @@ export function AdminDashboard() {
               key={item.id}
               type="button"
               onClick={() => setSection(item.id)}
-              className={`shrink-0 px-3 py-1.5 text-[11px] font-mono uppercase border ${
+              className={`shrink-0 px-3.5 py-2 text-[11px] font-mono uppercase border min-h-[40px] ${
                 section === item.id
                   ? "bg-[#2F5BFF] border-[#2F5BFF] text-white"
                   : "border-[#D4D4D8] bg-[#FAFAFA] text-[#52525B]"
@@ -443,13 +448,25 @@ export function AdminDashboard() {
                       {m.search_timeline.map((pt) => (
                         <div key={pt.bucket} className="flex-1 flex flex-col items-center gap-1.5">
                           <div className="w-full flex items-end justify-center gap-1 h-32">
-                            <div
-                              style={{ height: `${Math.max(8, (pt.searches / maxTimeline) * 100)}%` }}
+                            <motion.div
+                              initial={reduced ? undefined : { scaleY: 0 }}
+                              animate={{ scaleY: 1 }}
+                              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                              style={{
+                                height: `${Math.max(8, (pt.searches / maxTimeline) * 100)}%`,
+                                transformOrigin: "bottom",
+                              }}
                               className="w-3 bg-[#2F5BFF]"
                               title={`Searches: ${pt.searches}`}
                             />
-                            <div
-                              style={{ height: `${Math.max(4, (pt.matches / maxTimeline) * 100)}%` }}
+                            <motion.div
+                              initial={reduced ? undefined : { scaleY: 0 }}
+                              animate={{ scaleY: 1 }}
+                              transition={{ duration: 0.45, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+                              style={{
+                                height: `${Math.max(4, (pt.matches / maxTimeline) * 100)}%`,
+                                transformOrigin: "bottom",
+                              }}
                               className="w-3 bg-[#22C55E]"
                               title={`Matches: ${pt.matches}`}
                             />
