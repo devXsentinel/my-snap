@@ -8,15 +8,16 @@ import {
   Check,
   Download,
   Lock,
+  Plus,
   ScanFace,
   ShieldCheck,
   Smartphone,
   Sparkles,
 } from "lucide-react";
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
-import { Navbar } from "./Navbar";
+import { motion, useReducedMotion } from "motion/react";
+import { BrandWordmark, Navbar } from "./Navbar";
 
-function EditorialReveal({
+function SwissReveal({
   children,
   delay = 0,
   className = "",
@@ -28,10 +29,10 @@ function EditorialReveal({
   const reduced = useReducedMotion();
   return (
     <motion.div
-      initial={reduced ? { opacity: 1 } : { opacity: 0, y: 18 }}
+      initial={reduced ? { opacity: 1 } : { opacity: 0, y: 14 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-60px" }}
-      transition={{ duration: 0.65, delay, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.45, delay, ease: [0.16, 1, 0.3, 1] }}
       className={className}
     >
       {children}
@@ -42,323 +43,362 @@ function EditorialReveal({
 const STEPS = [
   {
     num: "01",
-    title: "Upload a Selfie",
+    title: "Select Event & Consent",
     summary:
-      "Snap a quick photo from your phone camera or drop an existing portrait. Explicit privacy consent runs first, and your selfie is deleted right after matching.",
+      "Open your event portal, verify privacy notice consent, and snap a quick selfie or upload a clear portrait.",
     icon: Camera,
-    detail: "Camera capture • Multi-face detection • Auto quality check",
+    detail: "EXPLICIT CONSENT • CAMERA OR FILE • AUTO QUALITY CHECK",
   },
   {
     num: "02",
-    title: "AI Finds Your Moments",
+    title: "AI Scans the Archive",
     summary:
-      "Our calibrated 512-dimensional face descriptor scans tens of thousands of event photographs in milliseconds against an isolated, event-only FAISS index.",
+      "Calibrated 512-dimensional face descriptors match your pose across tens of thousands of event photographs in milliseconds.",
     icon: ScanFace,
-    detail: "5-point alignment • Exact cosine FAISS • Event-isolated",
+    detail: "5-POINT ALIGNMENT • COSINE FAISS • EVENT ISOLATED",
   },
   {
     num: "03",
-    title: "View & Save Originals",
+    title: "Save Originals Directly",
     summary:
-      "Browse your personalized gallery instantly, preview full-screen frames, or save every full-resolution original directly to your device.",
+      "Browse your matched gallery cleanly, select frames, and save uncompressed originals straight to your folder or phone.",
     icon: Download,
-    detail: "Full-resolution originals • Signed URLs • Direct batch save",
+    detail: "FULL-RES ORIGINALS • SIGNED R2 URLS • ZERO ZIP BLOAT",
   },
 ];
 
 const FEATURES = [
   {
+    code: "F-01",
     icon: Sparkles,
-    title: "Precision AI Discovery",
-    desc: "Calibrated 5-point landmark alignment and blur rejection surface candid side-angles and stage lighting without clutter.",
+    title: "Precision Facial Discovery",
+    desc: "5-point landmark alignment and blur filtering surface candid side angles and dramatic reception lighting accurately.",
   },
   {
+    code: "F-02",
     icon: ScanFace,
-    title: "Sub-Second Matching",
-    desc: "Asynchronous search workers powered by memory-mapped FAISS indexes handle thousands of concurrent guest lookups smoothly.",
+    title: "Sub-Second Vector Lookup",
+    desc: "Asynchronous search workers load memory-mapped FAISS indexes to serve concurrent event guests smoothly.",
   },
   {
+    code: "F-03",
     icon: Download,
-    title: "Full-Resolution Originals",
-    desc: "Fast WebP thumbnails for instant browsing paired with time-limited signed URLs directly to uncompressed camera originals.",
+    title: "Direct R2 Original Saves",
+    desc: "Fast WebP previews load immediately; desktop and mobile guests save originals straight from Cloudflare R2.",
   },
   {
+    code: "F-04",
     icon: Lock,
-    title: "Private & Event-Isolated",
-    desc: "Zero public photo browsing, zero cross-event identity tracking, and automatic selfie purge compliant with India DPDP norms.",
+    title: "Strict Biometric Isolation",
+    desc: "No public photo dumps, no cross-event tracking, and automatic selfie deletion seconds after descriptor extraction.",
   },
   {
+    code: "F-05",
     icon: Smartphone,
-    title: "Mobile-First Flow",
-    desc: "Built for guests standing at the venue — native rear/front camera capture, swipe lightbox, and one-tap batch download.",
+    title: "Mobile-Ready Capture",
+    desc: "Front/rear camera capture, swipe lightbox, tap-to-select cards, and direct device downloads built for venues.",
   },
   {
+    code: "F-06",
     icon: ShieldCheck,
-    title: "Local-First Reliability",
-    desc: "Bulk indexing runs locally on the studio's GPU workstation with resumable manifests and versioned cloud synchronization.",
+    title: "Local-First GPU Indexing",
+    desc: "Heavy computer-vision indexing runs once on your studio GPU workstation with resumable manifests and cloud sync.",
   },
 ];
 
 export function LandingPage() {
   const reduced = useReducedMotion();
-  const { scrollY } = useScroll();
-  const heroImageY = useTransform(scrollY, [0, 700], reduced ? [0, 0] : [0, 90]);
-  const heroOverlayOpacity = useTransform(scrollY, [0, 600], [0.58, 0.86]);
-
   const [activeStep, setActiveStep] = useState(0);
   const [afterMode, setAfterMode] = useState(true);
 
   return (
-    <div className="min-h-screen bg-[#090a0f] text-white editorial-aura">
+    <div className="min-h-screen bg-white text-[#0B0B0D]">
       <Navbar />
 
-      {/* HERO SECTION */}
-      <section className="relative min-h-screen flex items-center pt-20 pb-20 overflow-hidden">
-        {/* Parallax Background Composition */}
-        <motion.div
-          style={{ y: heroImageY }}
-          className="absolute inset-0 -z-10 overflow-hidden"
-        >
-          <img
-            src="/images/hero-gala.jpg"
-            alt="Evening gala reception photography"
-            className="h-[112%] w-full object-cover object-center scale-[1.03] opacity-65"
-          />
-          <motion.div
-            style={{ opacity: heroOverlayOpacity }}
-            className="absolute inset-0 bg-gradient-to-b from-[#090a0f]/80 via-[#090a0f]/65 to-[#090a0f]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#090a0f] via-[#090a0f]/70 to-transparent" />
-        </motion.div>
-
-        <div className="mx-auto max-w-7xl w-full px-5 sm:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            {/* Hero Copy */}
-            <div className="lg:col-span-7 space-y-8">
-              <motion.div
-                initial={reduced ? undefined : { opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.55 }}
-                className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs text-slate-300 backdrop-blur-sm"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-pulse" />
-                Private AI Event Photography Discovery
-              </motion.div>
-
-              <motion.h1
-                initial={reduced ? undefined : { opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.7, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-                className="text-5xl sm:text-6xl lg:text-[4.5rem] font-semibold tracking-tight leading-[1.04] text-white"
-              >
-                Every Moment.{" "}
-                <span className="font-[family-name:var(--font-editorial)] italic font-normal text-indigo-300">
-                  Found.
-                </span>
-              </motion.h1>
-
-              <motion.p
-                initial={reduced ? undefined : { opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.65, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className="max-w-xl text-base sm:text-lg leading-relaxed text-slate-300"
-              >
-                Your event memories are closer than you think. Find every photograph
-                you&apos;re part of with just one selfie.
-              </motion.p>
-
-              <motion.div
-                initial={reduced ? undefined : { opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.24 }}
-                className="flex flex-wrap items-center gap-4 pt-1"
-              >
-                <Link
-                  href="/find"
-                  className="inline-flex items-center gap-2.5 rounded-full bg-indigo-500 px-7 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition-all hover:bg-indigo-400 hover:-translate-y-0.5 cursor-pointer"
-                >
-                  Find My Photos
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <a
-                  href="#how-it-works"
-                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-6 py-3.5 text-sm font-medium text-slate-200 backdrop-blur-sm transition-colors hover:bg-white/[0.09] cursor-pointer"
-                >
-                  How It Works
-                </a>
-              </motion.div>
-
-              <motion.div
-                initial={reduced ? undefined : { opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.7, delay: 0.35 }}
-                className="flex flex-wrap items-center gap-x-8 gap-y-2 pt-4 text-xs text-slate-400"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="h-3.5 w-3.5 text-indigo-400" />
-                  Selfie deleted after match
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Lock className="h-3.5 w-3.5 text-indigo-400" />
-                  No public gallery browsing
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Download className="h-3.5 w-3.5 text-indigo-400" />
-                  Full-resolution originals
-                </span>
-              </motion.div>
-            </div>
-
-            {/* Live-style Selfie-to-Gallery Visual Demonstration */}
-            <motion.div
-              initial={reduced ? undefined : { opacity: 0, scale: 0.96, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ duration: 0.75, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="lg:col-span-5"
-            >
-              <div className="hairline-card rounded-2xl p-4 sm:p-5 shadow-2xl shadow-black/70">
-                <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/[0.07]">
-                  <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-                    <ScanFace className="h-4 w-4 text-indigo-400" />
-                    Selfie-to-Gallery Match Preview
-                  </div>
-                  <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-[11px] font-mono text-emerald-300">
-                    Example Flow
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-5 gap-3 items-center">
-                  {/* Selfie Tile */}
-                  <div className="col-span-2 relative overflow-hidden rounded-xl border border-indigo-400/30 bg-black/40 aspect-[3/4]">
+      {/* HERO — NEO-SWISS ASYMMETRIC ARCHITECTURAL GRID */}
+      <section className="pt-16 border-b border-[#18181B] swiss-grid-bg">
+        <div className="mx-auto max-w-7xl border-x border-[#18181B] bg-white">
+          <div className="grid grid-cols-1 lg:grid-cols-12">
+            {/* LEFT COLUMN: 01 / 02 STRUCTURAL CARDS */}
+            <div className="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-[#18181B] p-5 flex flex-col justify-between gap-5 bg-[#FAFAFA]">
+              <div className="space-y-4">
+                <div className="overflow-hidden border border-[#18181B] bg-white">
+                  <div className="aspect-[4/3] overflow-hidden border-b border-[#18181B]">
                     <img
-                      src="/images/showcase-selfie.jpg"
-                      alt="Sample guest selfie"
+                      src="/images/showcase-couple.jpg"
+                      alt="Event photography match"
                       className="h-full w-full object-cover"
                     />
-                    <div className="absolute inset-x-2 bottom-2 rounded-lg bg-black/70 backdrop-blur-md px-2 py-1 text-[10px] text-slate-200 flex items-center justify-between">
-                      <span>Guest Selfie</span>
-                      <Check className="h-3 w-3 text-emerald-400" />
-                    </div>
-                    {/* Subtle scan line */}
-                    {!reduced && (
-                      <motion.div
-                        animate={{ y: ["-10%", "110%"] }}
-                        transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
-                        className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-indigo-400 to-transparent opacity-80"
-                      />
-                    )}
                   </div>
-
-                  {/* Matched Event Shots */}
-                  <div className="col-span-3 space-y-3">
-                    <div className="relative overflow-hidden rounded-xl border border-white/10 aspect-[16/10] group">
-                      <img
-                        src="/images/showcase-couple.jpg"
-                        alt="Matched evening reception photograph"
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
-                      <div className="absolute top-2 right-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-mono text-indigo-300 border border-indigo-400/30">
-                        Matched frame
-                      </div>
+                  <div className="p-3">
+                    <div className="text-[11px] font-mono font-bold tracking-wider text-[#0B0B0D]">
+                      01 / AI MATCH
                     </div>
-                    <div className="relative overflow-hidden rounded-xl border border-white/10 aspect-[16/10] group">
-                      <img
-                        src="/images/showcase-keynote.jpg"
-                        alt="Matched keynote stage photograph"
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
-                      <div className="absolute bottom-2 left-2 rounded-md bg-black/70 px-2 py-0.5 text-[10px] text-slate-200">
-                        Original RAW / JPEG ready
-                      </div>
+                    <p className="text-xs text-[#52525B] mt-1">
+                      Isolates every frame you appear in across 50,000+ RAW captures.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="overflow-hidden border border-[#18181B] bg-white">
+                  <div className="aspect-[4/3] overflow-hidden border-b border-[#18181B]">
+                    <img
+                      src="/images/showcase-keynote.jpg"
+                      alt="Stage photography search"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="p-3">
+                    <div className="text-[11px] font-mono font-bold tracking-wider text-[#0B0B0D]">
+                      02 / INSTANT SEARCH
+                    </div>
+                    <p className="text-xs text-[#52525B] mt-1">
+                      Zero scrolling through event dumps. Direct original delivery.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-[#E4E4E7] pt-3 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-[#52525B]">
+                <span>SYS // V2.4</span>
+                <span className="inline-flex items-center gap-1 text-[#16A34A] font-semibold">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
+                  PRIVATE
+                </span>
+              </div>
+            </div>
+
+            {/* CENTER COLUMN: DISPLAY TYPOGRAPHY & PRIMARY CTAS */}
+            <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#18181B] p-6 sm:p-10 flex flex-col justify-between bg-white">
+              <div className="space-y-6">
+                <div className="inline-flex items-center gap-2 border border-[#18181B] bg-[#F4F5F7] px-3 py-1 text-[10px] font-mono font-semibold uppercase tracking-[0.16em] text-[#0B0B0D]">
+                  <span className="h-2 w-2 bg-[#2F5BFF]" />
+                  Event Photo Discovery Platform
+                </div>
+
+                <motion.h1
+                  initial={reduced ? undefined : { opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                  className="font-display text-5xl sm:text-6xl xl:text-[4.25rem] font-bold uppercase tracking-tight leading-[0.95] text-[#0B0B0D]"
+                >
+                  Every
+                  <br />
+                  Moment.
+                  <br />
+                  <span className="text-[#2F5BFF]">Found.</span>
+                </motion.h1>
+
+                <p className="text-sm sm:text-base leading-relaxed text-[#52525B] max-w-md">
+                  Your event memories shouldn&apos;t stay buried in folders. Snap one selfie
+                  and retrieve every full-resolution photograph you&apos;re in.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <Link
+                    href="/find"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#2F5BFF] px-6 py-3.5 text-xs font-mono font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#1D46E8] cursor-pointer"
+                  >
+                    Find My Photos
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  <a
+                    href="#how-it-works"
+                    className="inline-flex items-center gap-2 rounded-full border border-[#18181B] bg-white px-5 py-3.5 text-xs font-mono font-semibold uppercase tracking-wider text-[#0B0B0D] transition-colors hover:bg-[#F4F5F7] cursor-pointer"
+                  >
+                    How It Works
+                  </a>
+                </div>
+              </div>
+
+              {/* ARCHITECTURAL TRUST SPEC BAR */}
+              <div className="mt-10 pt-5 border-t border-[#E4E4E7] grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px] font-mono">
+                <div className="flex items-center gap-2 text-[#0B0B0D]">
+                  <span className="h-5 w-5 flex items-center justify-center bg-[#22C55E]/15 text-[#16A34A] border border-[#22C55E]/40">
+                    <Check className="h-3 w-3" />
+                  </span>
+                  Selfie auto-purged
+                </div>
+                <div className="flex items-center gap-2 text-[#0B0B0D]">
+                  <span className="h-5 w-5 flex items-center justify-center bg-[#2F5BFF]/10 text-[#2F5BFF] border border-[#2F5BFF]/30">
+                    <Lock className="h-3 w-3" />
+                  </span>
+                  Event-isolated
+                </div>
+                <div className="flex items-center gap-2 text-[#0B0B0D]">
+                  <span className="h-5 w-5 flex items-center justify-center bg-[#0B0B0D] text-white">
+                    <Download className="h-3 w-3" />
+                  </span>
+                  Original R2 files
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: JET-BLACK BIOMETRIC PREVIEW BLOCK */}
+            <div className="lg:col-span-4 swiss-dark-grid-bg text-white p-6 flex flex-col justify-between relative">
+              <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400">
+                <span>LIVE MATCH PREVIEW</span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#22C55E]/15 border border-[#22C55E]/40 px-2.5 py-0.5 text-[#4ADE80]">
+                  ID VERIFIED
+                </span>
+              </div>
+
+              <div className="my-6 space-y-4">
+                <div className="relative border border-white/25 bg-black overflow-hidden aspect-[4/3]">
+                  <img
+                    src="/images/showcase-selfie.jpg"
+                    alt="Biometric selfie scan preview"
+                    className="h-full w-full object-cover"
+                  />
+                  {/* Electric Cobalt Face Bounding Box */}
+                  <div className="absolute top-[18%] left-[31%] h-[54%] w-[38%] border-2 border-[#2F5BFF] pointer-events-none">
+                    <span className="absolute -top-5 left-0 bg-[#2F5BFF] px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase text-white">
+                      512-D FACE LOCK
+                    </span>
+                  </div>
+                  {!reduced && (
+                    <motion.div
+                      animate={{ y: ["-5%", "105%"] }}
+                      transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
+                      className="absolute inset-x-0 h-0.5 bg-[#2F5BFF]/90 shadow-[0_0_12px_#2F5BFF]"
+                    />
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="border border-white/20 bg-black/60 p-3">
+                    <div className="text-[10px] font-mono text-zinc-400 uppercase">PRIVACY</div>
+                    <div className="text-xs font-mono font-semibold text-[#4ADE80] mt-1">
+                      ZERO STORAGE
+                    </div>
+                  </div>
+                  <div className="border border-white/20 bg-black/60 p-3">
+                    <div className="text-[10px] font-mono text-zinc-400 uppercase">DELIVERY</div>
+                    <div className="text-xs font-mono font-semibold text-white mt-1">
+                      DIRECT R2 SAVE
                     </div>
                   </div>
                 </div>
               </div>
-            </motion.div>
+
+              <div className="flex items-center justify-between pt-4 border-t border-white/15">
+                <Plus className="h-4 w-4 text-zinc-500" />
+                <Link
+                  href="/events"
+                  className="inline-flex items-center gap-2 border border-white/25 bg-white/5 px-4 py-2 text-[11px] font-mono font-semibold uppercase tracking-wider text-white hover:bg-[#2F5BFF] hover:border-[#2F5BFF] transition-colors cursor-pointer"
+                >
+                  Open Event Index
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* HOW IT WORKS */}
-      <section id="how-it-works" className="py-24 sm:py-32 border-t border-white/[0.06]">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <EditorialReveal className="max-w-2xl mb-16">
-            <p className="text-xs font-mono uppercase tracking-[0.2em] text-indigo-400 mb-3">
-              Three Effortless Steps
+      {/* SECTION: THREE STEPS */}
+      <section id="how-it-works" className="border-b border-[#18181B] bg-white">
+        <div className="mx-auto max-w-7xl border-x border-[#18181B]">
+          <div className="p-6 sm:p-10 border-b border-[#18181B] flex flex-col md:flex-row md:items-end justify-between gap-4 bg-[#FAFAFA]">
+            <SwissReveal>
+              <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#2F5BFF] font-semibold mb-2">
+                01 // WORKFLOW ARCHITECTURE
+              </p>
+              <h2 className="font-display text-3xl sm:text-5xl font-bold uppercase tracking-tight text-[#0B0B0D]">
+                50,000 Frames to Your Device.
+              </h2>
+            </SwissReveal>
+            <p className="text-xs font-mono uppercase tracking-wider text-[#52525B]">
+              SELECT A STEP TO INSPECT
             </p>
-            <h2 className="text-3xl sm:text-5xl font-semibold tracking-tight text-white">
-              From 50,000 frames to{" "}
-              <span className="font-[family-name:var(--font-editorial)] italic font-normal text-slate-300">
-                your personal collection
-              </span>
-            </h2>
-          </EditorialReveal>
+          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[#18181B]">
             {STEPS.map((step, idx) => {
               const Icon = step.icon;
               const isSelected = activeStep === idx;
               return (
-                <EditorialReveal key={step.num} delay={idx * 0.08}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveStep(idx)}
-                    className={`w-full text-left rounded-2xl p-7 transition-all duration-300 cursor-pointer border ${
-                      isSelected
-                        ? "bg-[#151823] border-indigo-400/40 shadow-xl shadow-indigo-500/5"
-                        : "bg-[#0e1017] border-white/[0.07] hover:border-white/15"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-6">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500/10 border border-indigo-400/20 text-indigo-300">
+                <button
+                  key={step.num}
+                  type="button"
+                  onClick={() => setActiveStep(idx)}
+                  className={`text-left p-7 sm:p-9 transition-colors cursor-pointer flex flex-col justify-between ${
+                    isSelected ? "bg-[#0B0B0D] text-white" : "bg-white text-[#0B0B0D] hover:bg-[#F4F5F7]"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-8">
+                      <span
+                        className={`flex h-10 w-10 items-center justify-center border ${
+                          isSelected
+                            ? "border-[#2F5BFF] bg-[#2F5BFF] text-white"
+                            : "border-[#18181B] bg-[#F4F5F7] text-[#0B0B0D]"
+                        }`}
+                      >
                         <Icon className="h-5 w-5" />
                       </span>
-                      <span className="font-mono text-xs text-slate-500">{step.num}</span>
+                      <span
+                        className={`font-display text-4xl font-bold ${
+                          isSelected ? "text-[#2F5BFF]" : "text-zinc-300"
+                        }`}
+                      >
+                        {step.num}
+                      </span>
                     </div>
-                    <h3 className="text-xl font-semibold text-white mb-2.5">{step.title}</h3>
-                    <p className="text-sm leading-relaxed text-slate-400 mb-5">{step.summary}</p>
-                    <p className="text-[11px] font-mono text-indigo-300/80 border-t border-white/[0.06] pt-4">
-                      {step.detail}
+                    <h3 className="font-display text-xl font-bold uppercase tracking-tight mb-3">
+                      {step.title}
+                    </h3>
+                    <p
+                      className={`text-sm leading-relaxed mb-6 ${
+                        isSelected ? "text-zinc-300" : "text-[#52525B]"
+                      }`}
+                    >
+                      {step.summary}
                     </p>
-                  </button>
-                </EditorialReveal>
+                  </div>
+
+                  <div
+                    className={`pt-4 border-t text-[10px] font-mono tracking-wider ${
+                      isSelected ? "border-white/15 text-[#4ADE80]" : "border-[#E4E4E7] text-[#52525B]"
+                    }`}
+                  >
+                    {step.detail}
+                  </div>
+                </button>
               );
             })}
           </div>
         </div>
       </section>
 
-      {/* VISUAL SHOWCASE: BEFORE / AFTER DISCOVERY */}
-      <section id="showcase" className="py-24 sm:py-32 border-t border-white/[0.06] bg-[#0c0d13]">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-14">
-            <EditorialReveal className="max-w-2xl">
-              <p className="text-xs font-mono uppercase tracking-[0.2em] text-indigo-400 mb-3">
-                Visual Showcase
+      {/* SECTION: BEFORE / AFTER VISUAL SHOWCASE */}
+      <section id="showcase" className="border-b border-[#18181B] bg-[#F4F5F7]">
+        <div className="mx-auto max-w-7xl border-x border-[#18181B] bg-white p-6 sm:p-10">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 mb-8 border-b border-[#E4E4E7]">
+            <SwissReveal>
+              <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#2F5BFF] font-semibold mb-2">
+                02 // PRECISION DEMONSTRATION
               </p>
-              <h2 className="text-3xl sm:text-5xl font-semibold tracking-tight text-white">
-                Built for candid crowds &amp;{" "}
-                <span className="font-[family-name:var(--font-editorial)] italic font-normal text-indigo-300">
-                  dramatic lighting
-                </span>
+              <h2 className="font-display text-3xl sm:text-4xl font-bold uppercase tracking-tight text-[#0B0B0D]">
+                Signal Extracted From Crowds
               </h2>
-            </EditorialReveal>
+            </SwissReveal>
 
-            <div className="inline-flex rounded-full border border-white/10 bg-[#11131a] p-1 self-start">
+            <div className="inline-flex border border-[#18181B] bg-[#F4F5F7] p-1 self-start">
               <button
                 type="button"
                 onClick={() => setAfterMode(false)}
-                className={`rounded-full px-4 py-2 text-xs font-medium transition-colors cursor-pointer ${
-                  !afterMode ? "bg-white text-slate-950" : "text-slate-400 hover:text-white"
+                className={`px-4 py-2 text-[11px] font-mono font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                  !afterMode ? "bg-[#0B0B0D] text-white" : "text-[#52525B] hover:text-[#0B0B0D]"
                 }`}
               >
-                Unfiltered Event Dump
+                Unindexed Dump
               </button>
               <button
                 type="button"
                 onClick={() => setAfterMode(true)}
-                className={`rounded-full px-4 py-2 text-xs font-medium transition-colors cursor-pointer ${
-                  afterMode ? "bg-indigo-500 text-white" : "text-slate-400 hover:text-white"
+                className={`px-4 py-2 text-[11px] font-mono font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                  afterMode ? "bg-[#2F5BFF] text-white" : "text-[#52525B] hover:text-[#0B0B0D]"
                 }`}
               >
                 MY SNAP Match
@@ -367,67 +407,57 @@ export function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-            <motion.div
-              layout
-              className="md:col-span-7 relative overflow-hidden rounded-2xl border border-white/10 bg-[#11131a] aspect-[16/10] group"
-            >
+            <div className="md:col-span-7 relative border border-[#18181B] bg-[#0B0B0D] aspect-[16/10] overflow-hidden">
               <img
                 src="/images/hero-gala.jpg"
-                alt="Grand gala showcase"
-                className={`h-full w-full object-cover transition-all duration-700 ${
-                  afterMode ? "scale-100 brightness-100" : "scale-105 brightness-75 saturate-50"
+                alt="Grand reception match showcase"
+                className={`h-full w-full object-cover transition-all duration-500 ${
+                  afterMode ? "brightness-100 saturate-100" : "brightness-75 grayscale"
                 }`}
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
               {afterMode && (
-                <div className="absolute top-[28%] left-[44%] h-20 w-20 rounded-xl border-2 border-indigo-400/90 shadow-[0_0_24px_rgba(99,102,241,0.45)] pointer-events-none">
-                  <span className="absolute -top-6 left-0 rounded bg-indigo-500 px-2 py-0.5 text-[10px] font-mono text-white whitespace-nowrap">
-                    Face Match
+                <div className="absolute top-[27%] left-[44%] h-20 w-20 border-2 border-[#2F5BFF] shadow-[0_0_0_1px_rgba(255,255,255,0.4)] pointer-events-none">
+                  <span className="absolute -top-6 left-0 bg-[#2F5BFF] px-2 py-0.5 text-[10px] font-mono font-bold text-white whitespace-nowrap">
+                    MATCH 01 • VERIFIED
                   </span>
                 </div>
               )}
-              <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between">
+              <div className="absolute inset-x-0 bottom-0 bg-[#0B0B0D]/90 border-t border-white/15 p-4 flex items-center justify-between text-white">
                 <div>
-                  <p className="text-xs font-mono text-indigo-300 mb-1">
-                    {afterMode ? "Matched in Personal Gallery" : "Unindexed Folder (50,000+ RAWs)"}
-                  </p>
-                  <p className="text-lg font-semibold text-white">
+                  <div className="text-[10px] font-mono uppercase text-[#2F5BFF]">
+                    {afterMode ? "ISOLATED GALLERY VIEW" : "UNINDEXED RAW FOLDER (50,000+)"}
+                  </div>
+                  <div className="text-sm font-medium mt-0.5">
                     {afterMode
-                      ? "Ballroom Reception — Multi-face scene isolated"
-                      : "Manual scrolling through thousands of folders"}
-                  </p>
+                      ? "Ballroom Reception — Only photographs containing you"
+                      : "Manual scrolling through thousands of event captures"}
+                  </div>
                 </div>
               </div>
-            </motion.div>
+            </div>
 
             <div className="md:col-span-5 grid grid-rows-2 gap-6">
-              <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#11131a] group">
+              <div className="relative border border-[#18181B] bg-black overflow-hidden group">
                 <img
                   src="/images/showcase-couple.jpg"
-                  alt="Candid evening portrait"
-                  className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  alt="Candid evening frame"
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-                <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between">
-                  <span className="text-sm font-medium text-white">Candid Reception Moments</span>
-                  <span className="rounded-full bg-white/10 backdrop-blur px-2.5 py-0.5 text-[11px] font-mono text-slate-200">
-                    WebP + Original
-                  </span>
+                <div className="absolute bottom-3 left-3 right-3 bg-[#0B0B0D]/90 border border-white/15 px-3 py-2 flex items-center justify-between text-xs font-mono text-white">
+                  <span>CANDID CAPTURE</span>
+                  <span className="text-[#4ADE80]">98% CONFIDENCE</span>
                 </div>
               </div>
 
-              <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#11131a] group">
+              <div className="relative border border-[#18181B] bg-black overflow-hidden group">
                 <img
                   src="/images/showcase-keynote.jpg"
-                  alt="Stage keynote lighting"
-                  className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  alt="Stage keynote frame"
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-                <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between">
-                  <span className="text-sm font-medium text-white">Stage &amp; Low-Light Recognition</span>
-                  <span className="rounded-full bg-white/10 backdrop-blur px-2.5 py-0.5 text-[11px] font-mono text-slate-200">
-                    512-d ArcFace
-                  </span>
+                <div className="absolute bottom-3 left-3 right-3 bg-[#0B0B0D]/90 border border-white/15 px-3 py-2 flex items-center justify-between text-xs font-mono text-white">
+                  <span>STAGE &amp; LIGHTING</span>
+                  <span className="text-[#2F5BFF]">ORIGINAL READY</span>
                 </div>
               </div>
             </div>
@@ -435,79 +465,82 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* FEATURES */}
-      <section id="features" className="py-24 sm:py-32 border-t border-white/[0.06]">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <EditorialReveal className="max-w-2xl mb-14">
-            <p className="text-xs font-mono uppercase tracking-[0.2em] text-indigo-400 mb-3">
-              Engineered for Scale &amp; Privacy
+      {/* SECTION: SYSTEM ARCHITECTURE MATRIX */}
+      <section id="features" className="border-b border-[#18181B] bg-white">
+        <div className="mx-auto max-w-7xl border-x border-[#18181B]">
+          <div className="p-6 sm:p-10 border-b border-[#18181B]">
+            <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#2F5BFF] font-semibold mb-2">
+              03 // PLATFORM GUARANTEES
             </p>
-            <h2 className="text-3xl sm:text-5xl font-semibold tracking-tight text-white">
-              Luxury guest experience.{" "}
-              <span className="font-[family-name:var(--font-editorial)] italic font-normal text-slate-300">
-                Production backbone.
-              </span>
+            <h2 className="font-display text-3xl sm:text-4xl font-bold uppercase tracking-tight text-[#0B0B0D]">
+              Engineered for Peak Event Traffic &amp; Privacy
             </h2>
-          </EditorialReveal>
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 bg-[#E4E4E7] gap-px">
             {FEATURES.map((feat, idx) => {
               const Icon = feat.icon;
               return (
-                <EditorialReveal key={feat.title} delay={idx * 0.05}>
-                  <div className="hairline-card rounded-2xl p-6 h-full transition-colors">
-                    <Icon className="h-5 w-5 text-indigo-400 mb-4" />
-                    <h3 className="text-base font-semibold text-white mb-2">{feat.title}</h3>
-                    <p className="text-sm leading-relaxed text-slate-400">{feat.desc}</p>
+                <SwissReveal key={feat.code} delay={idx * 0.04} className="bg-white p-7 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between mb-6">
+                      <span className="inline-flex h-9 w-9 items-center justify-center border border-[#18181B] text-[#0B0B0D]">
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="text-[11px] font-mono font-semibold text-[#52525B]">
+                        {feat.code}
+                      </span>
+                    </div>
+                    <h3 className="font-display text-lg font-bold uppercase tracking-tight text-[#0B0B0D] mb-2">
+                      {feat.title}
+                    </h3>
+                    <p className="text-sm leading-relaxed text-[#52525B]">{feat.desc}</p>
                   </div>
-                </EditorialReveal>
+                </SwissReveal>
               );
             })}
           </div>
 
-          {/* Bottom CTA */}
-          <EditorialReveal className="mt-20">
-            <div className="relative overflow-hidden rounded-3xl border border-indigo-500/20 bg-gradient-to-br from-[#141726] via-[#0e1018] to-[#0a0b10] p-10 sm:p-14 flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
-              <div>
-                <h3 className="text-2xl sm:text-3xl font-semibold text-white mb-2">
-                  Ready to discover your photographs?
-                </h3>
-                <p className="text-sm sm:text-base text-slate-300 max-w-xl">
-                  Select your event, review the privacy guarantee, and find every candid frame
-                  in seconds.
-                </p>
+          {/* BOTTOM ACTION BAND */}
+          <div className="border-t border-[#18181B] bg-[#0B0B0D] text-white p-8 sm:p-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div>
+              <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#2F5BFF] mb-2">
+                GUEST PORTAL READY
               </div>
-              <Link
-                href="/find"
-                className="inline-flex items-center gap-2.5 rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-slate-950 transition-all hover:bg-indigo-50 shrink-0 cursor-pointer"
-              >
-                Open Guest Portal
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+              <h3 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight">
+                Ready to retrieve your event photographs?
+              </h3>
             </div>
-          </EditorialReveal>
+            <Link
+              href="/find"
+              className="inline-flex items-center gap-2 rounded-full bg-[#2F5BFF] px-7 py-3.5 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-[#1D46E8] shrink-0 cursor-pointer"
+            >
+              Launch Guest Portal
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
       </section>
 
       {/* FOOTER */}
-      <footer className="border-t border-white/[0.06] py-12 text-xs text-slate-500">
+      <footer className="bg-[#0B0B0D] text-zinc-400 py-10 text-xs font-mono">
         <div className="mx-auto max-w-7xl px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-2 text-slate-300 font-medium">
-            <span>MY SNAP</span>
-            <span className="text-slate-600">•</span>
-            <span className="text-slate-500 font-normal">Local-first Event Photo Discovery</span>
+          <div className="flex items-center gap-3">
+            <BrandWordmark dark />
+            <span className="text-zinc-600">//</span>
+            <span>LOCAL-FIRST EVENT PHOTO DISCOVERY</span>
           </div>
-          <div className="flex flex-wrap items-center gap-6">
-            <Link href="/find" className="hover:text-slate-300 transition-colors">
+          <div className="flex flex-wrap items-center gap-6 uppercase tracking-wider text-[11px]">
+            <Link href="/events" className="hover:text-white transition-colors">
+              Events
+            </Link>
+            <Link href="/find" className="hover:text-white transition-colors">
               Privacy &amp; Consent
             </Link>
-            <Link href="/find" className="hover:text-slate-300 transition-colors">
-              Terms of Use
-            </Link>
-            <Link href="/admin" className="hover:text-slate-300 transition-colors">
+            <Link href="/admin" className="hover:text-white transition-colors">
               Admin Console
             </Link>
-            <span>© {new Date().getFullYear()} MY SNAP</span>
+            <span className="text-zinc-500">© {new Date().getFullYear()} MY SNAP</span>
           </div>
         </div>
       </footer>

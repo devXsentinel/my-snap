@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowRight,
   Camera,
   Check,
   CheckSquare,
@@ -15,12 +16,11 @@ import {
   RefreshCw,
   ScanFace,
   ShieldCheck,
-  Sparkles,
   Square,
   Upload,
   X,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   guestApi,
   publicApi,
@@ -29,7 +29,10 @@ import {
   type PublicEventInfo,
   type SelfieValidationResponse,
 } from "@/lib/api";
-import { Navbar } from "./Navbar";
+import { BrandWordmark, Navbar } from "./Navbar";
+
+type GuestStage = "welcome" | "consent" | "upload" | "searching" | "results";
+type GalleryFilter = "all" | "very_high" | "selected";
 
 type BatchDownloadState = {
   status: "idle" | "downloading" | "done" | "failed";
@@ -39,14 +42,8 @@ type BatchDownloadState = {
   error?: string | null;
 };
 
-type GuestStage =
-  | "welcome"
-  | "consent"
-  | "upload"
-  | "searching"
-  | "results";
-
 export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
+  const reduced = useReducedMotion();
   const [events, setEvents] = useState<PublicEventInfo[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string>(initialSlug || "");
   const [eventInfo, setEventInfo] = useState<PublicEventInfo | null>(null);
@@ -68,6 +65,7 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
   const [jobId, setJobId] = useState<string>("");
   const [jobStatus, setJobStatus] = useState<string>("queued");
   const [matches, setMatches] = useState<PhotoMatchItem[]>([]);
+  const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>("all");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [batchDownload, setBatchDownload] = useState<BatchDownloadState | null>(null);
@@ -75,7 +73,6 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Load public events
   useEffect(() => {
     publicApi
       .listEvents()
@@ -89,7 +86,6 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
       .catch((err) => setErrorMsg(err instanceof Error ? err.message : "Failed to load events"));
   }, [selectedSlug]);
 
-  // Load selected event details + privacy notice
   useEffect(() => {
     if (!selectedSlug) return;
     publicApi
@@ -98,21 +94,38 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
       .catch((err) => setErrorMsg(err instanceof Error ? err.message : "Event not found"));
   }, [selectedSlug]);
 
+  const filteredMatches = useMemo(() => {
+    if (galleryFilter === "selected") {
+      return matches.filter((m) => selectedIds.has(m.photo_id));
+    }
+    if (galleryFilter === "very_high") {
+      return matches.filter((m) => m.confidence_band === "Very High");
+    }
+    return matches;
+  }, [matches, galleryFilter, selectedIds]);
+
+  const veryHighCount = useMemo(
+    () => matches.filter((m) => m.confidence_band === "Very High").length,
+    [matches]
+  );
+
   // Keyboard navigation in lightbox
   useEffect(() => {
-    if (lightboxIdx === null) return;
+    if (lightboxIdx === null || filteredMatches.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setLightboxIdx(null);
       if (e.key === "ArrowRight") {
-        setLightboxIdx((i) => (i !== null ? (i + 1) % matches.length : null));
+        setLightboxIdx((i) => (i !== null ? (i + 1) % filteredMatches.length : null));
       }
       if (e.key === "ArrowLeft") {
-        setLightboxIdx((i) => (i !== null ? (i - 1 + matches.length) % matches.length : null));
+        setLightboxIdx((i) =>
+          i !== null ? (i - 1 + filteredMatches.length) % filteredMatches.length : null
+        );
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [lightboxIdx, matches.length]);
+  }, [lightboxIdx, filteredMatches.length]);
 
   const handleConsentSubmit = async () => {
     if (!eventInfo || !consentChecked) return;
@@ -123,7 +136,7 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
       setSessionToken(ses.token);
       setStage("upload");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not start guest session");
+      setErrorMsg(err instanceof Error ? err.message : "Unable to start guest session");
     } finally {
       setLoading(false);
     }
@@ -135,19 +148,18 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
       setValidation(null);
       setSelectedFaceIdx(undefined);
       setSelfieFile(file);
-      const url = URL.createObjectURL(file);
-      setSelfiePreview(url);
+      setSelfiePreview(URL.createObjectURL(file));
 
       if (!sessionToken) return;
       setLoading(true);
       try {
         const res = await guestApi.validateSelfie(sessionToken, file);
         setValidation(res);
-        if (res.status === "ready" && res.usable_faces.length === 1) {
+        if (res.usable_faces.length === 1) {
           setSelectedFaceIdx(0);
         }
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : "Selfie validation failed");
+        setErrorMsg(err instanceof Error ? err.message : "Could not validate selfie");
       } finally {
         setLoading(false);
       }
@@ -159,13 +171,15 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
     if (!selfieFile || !sessionToken) return;
     setErrorMsg(null);
     setLoading(true);
+    setStage("searching");
+    setJobStatus("queued");
+
     try {
-      const submitted = await guestApi.submitSearch(sessionToken, selfieFile, selectedFaceIdx);
+      const idem = `${selfieFile.name}-${selfieFile.size}-${selectedFaceIdx ?? 0}-${Date.now()}`;
+      const submitted = await guestApi.submitSearch(sessionToken, selfieFile, selectedFaceIdx, idem);
       setJobId(submitted.job_id);
       setJobStatus(submitted.status);
-      setStage("searching");
 
-      // Poll until completed or failed
       let attempts = 0;
       while (attempts < 120) {
         attempts += 1;
@@ -175,6 +189,7 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
           const res = await guestApi.getResults(sessionToken, submitted.job_id, 200, 0);
           setMatches(res.items);
           setSelectedIds(new Set());
+          setGalleryFilter("all");
           setStage("results");
           return;
         }
@@ -219,7 +234,6 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
       const batch = await guestApi.getBatchDownloadUrls(sessionToken, payload);
       if (batch.items.length === 0) return;
 
-      // Desktop Chrome/Edge: stream directly from R2 into a chosen local folder
       const win = window as Window & {
         showDirectoryPicker?: (opts?: { mode?: "readwrite" | "read" }) => Promise<FileSystemDirectoryHandle>;
       };
@@ -277,7 +291,6 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
         return;
       }
 
-      // Mobile / Safari / Firefox: direct R2 original downloads cleanly one by one (no ZIP needed)
       setBatchDownload({
         status: "downloading",
         done: 0,
@@ -343,189 +356,262 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
   }, [selfieFile, validation, loading, selectedFaceIdx]);
 
   return (
-    <div className="min-h-screen bg-[#090a0f] text-white editorial-aura">
-      <Navbar />
+    <div className="min-h-screen bg-[#F4F5F7] text-[#0B0B0D]">
+      {stage !== "results" && <Navbar />}
 
-      <main className="mx-auto max-w-6xl px-5 sm:px-8 pt-28 pb-24">
+      <main
+        className={
+          stage === "results"
+            ? "min-h-screen"
+            : "mx-auto max-w-6xl px-4 sm:px-8 pt-24 pb-20"
+        }
+      >
         {errorMsg && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-6 flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200"
+          <div
+            className={`${
+              stage === "results" ? "mx-6 mt-6" : "mb-6"
+            } flex items-start gap-3 border border-[#E11D48] bg-rose-50 p-4 text-xs font-mono text-rose-900`}
           >
-            <AlertCircle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
+            <AlertCircle className="h-4 w-4 text-[#E11D48] shrink-0 mt-0.5" />
             <div className="flex-1">{errorMsg}</div>
             <button
               type="button"
               onClick={() => setErrorMsg(null)}
-              className="text-rose-300 hover:text-white cursor-pointer"
+              className="text-rose-700 hover:text-rose-950 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
-          </motion.div>
+          </div>
         )}
 
         <AnimatePresence mode="wait">
-          {/* STAGE 1: WELCOME / EVENT PICKER */}
+          {/* STAGE 1: SCREEN 02 — ARCHITECTURAL EVENTS DIRECTORY */}
           {stage === "welcome" && (
             <motion.section
               key="welcome"
-              initial={{ opacity: 0, y: 16 }}
+              initial={reduced ? undefined : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              className="mx-auto max-w-2xl"
+              exit={{ opacity: 0 }}
+              className="border border-[#18181B] bg-white"
             >
-              <div className="hairline-card rounded-3xl p-8 sm:p-10">
-                <p className="text-xs font-mono uppercase tracking-[0.2em] text-indigo-400 mb-3">
-                  Guest Photo Portal
-                </p>
-                <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight mb-3">
-                  Select Your Event
+              <div className="border-b border-[#18181B] px-6 py-4 flex items-center justify-between bg-[#FAFAFA]">
+                <span className="text-[11px] font-mono font-semibold uppercase tracking-[0.16em] text-[#52525B]">
+                  02 // EVENTS INDEX
+                </span>
+                <span className="text-[11px] font-mono text-[#0B0B0D]">
+                  {events.length} PUBLISHED
+                </span>
+              </div>
+
+              <div className="p-6 sm:p-10">
+                <h1 className="font-display text-3xl sm:text-5xl font-bold uppercase tracking-tight text-[#0B0B0D] mb-2">
+                  Verify Access &amp; Select Event
                 </h1>
-                <p className="text-sm text-slate-400 mb-8">
-                  Choose an indexed event below to verify consent and discover your photographs.
+                <p className="text-sm text-[#52525B] mb-8 max-w-xl">
+                  Select an indexed event gallery below to review the privacy terms and scan your selfie.
                 </p>
 
                 {events.length === 0 ? (
-                  <div className="rounded-2xl border border-white/10 bg-black/30 p-8 text-center text-sm text-slate-400">
-                    No events are currently published. Check back once the event administrator syncs the gallery.
+                  <div className="border border-dashed border-[#D4D4D8] bg-[#FAFAFA] p-10 text-center text-xs font-mono text-[#52525B]">
+                    NO EVENTS PUBLISHED YET. INDEX AN EVENT &amp; SYNC CLOUD TO ENABLE GUEST SEARCH.
                   </div>
                 ) : (
-                  <div className="space-y-3 mb-8">
-                    {events.map((ev) => {
+                  <div className="border border-[#18181B] divide-y divide-[#E4E4E7] mb-8">
+                    <div className="hidden sm:grid grid-cols-12 px-4 py-2.5 bg-[#F4F5F7] text-[10px] font-mono font-semibold uppercase tracking-wider text-[#52525B]">
+                      <div className="col-span-1">NO.</div>
+                      <div className="col-span-6">EVENT &amp; GALLERY SLUG</div>
+                      <div className="col-span-3">PHOTOS</div>
+                      <div className="col-span-2 text-right">STATUS</div>
+                    </div>
+
+                    {events.map((ev, idx) => {
                       const active = selectedSlug === ev.slug;
                       return (
                         <button
                           key={ev.id}
                           type="button"
                           onClick={() => setSelectedSlug(ev.slug)}
-                          className={`w-full text-left rounded-2xl p-4 border transition-all cursor-pointer flex items-center justify-between ${
-                            active
-                              ? "border-indigo-400/50 bg-indigo-500/10"
-                              : "border-white/[0.08] bg-white/[0.02] hover:border-white/20"
+                          className={`w-full text-left grid grid-cols-1 sm:grid-cols-12 items-center gap-2 px-4 py-4 transition-colors cursor-pointer ${
+                            active ? "bg-[#0B0B0D] text-white" : "bg-white hover:bg-[#F4F5F7]"
                           }`}
                         >
-                          <div>
-                            <div className="font-semibold text-white">{ev.name}</div>
-                            <div className="text-xs text-slate-400 mt-1">
-                              {ev.event_date} • {ev.photo_count.toLocaleString()} photos
+                          <div className="sm:col-span-1 text-xs font-mono opacity-60">
+                            {String(idx + 1).padStart(2, "0")}
+                          </div>
+                          <div className="sm:col-span-6">
+                            <div className="font-display font-bold uppercase tracking-tight text-base">
+                              {ev.name}
+                            </div>
+                            <div
+                              className={`text-xs font-mono mt-0.5 ${
+                                active ? "text-zinc-400" : "text-[#52525B]"
+                              }`}
+                            >
+                              /{ev.slug} • {ev.event_date}
                             </div>
                           </div>
-                          <span
-                            className={`rounded-full px-3 py-1 text-[11px] font-mono ${
-                              ev.index_ready
-                                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/20"
-                                : "bg-amber-500/15 text-amber-300 border border-amber-500/20"
-                            }`}
-                          >
-                            {ev.index_ready ? "Ready" : ev.status}
-                          </span>
+                          <div className="sm:col-span-3 text-xs font-mono">
+                            {ev.photo_count.toLocaleString()} PHOTOS
+                          </div>
+                          <div className="sm:col-span-2 sm:text-right">
+                            <span
+                              className={`inline-block rounded-full px-3 py-1 text-[10px] font-mono font-bold uppercase ${
+                                ev.index_ready
+                                  ? "bg-[#22C55E] text-[#0B0B0D]"
+                                  : "bg-amber-200 text-amber-950"
+                              }`}
+                            >
+                              {ev.index_ready ? "READY" : ev.status}
+                            </span>
+                          </div>
                         </button>
                       );
                     })}
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  disabled={!eventInfo || !eventInfo.index_ready}
-                  onClick={() => setStage("consent")}
-                  className="w-full rounded-full bg-indigo-500 py-3.5 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  Continue to Privacy Notice
-                </button>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={!eventInfo || !eventInfo.index_ready}
+                    onClick={() => setStage("consent")}
+                    className="inline-flex items-center gap-2 rounded-full bg-[#2F5BFF] px-7 py-3.5 text-xs font-mono font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#1D46E8] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    Continue to Consent
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             </motion.section>
           )}
 
-          {/* STAGE 2: PRIVACY & CONSENT */}
+          {/* STAGE 2: SCREEN 02 — BIOMETRIC CONSENT */}
           {stage === "consent" && (
             <motion.section
               key="consent"
-              initial={{ opacity: 0, y: 16 }}
+              initial={reduced ? undefined : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              className="mx-auto max-w-2xl"
+              exit={{ opacity: 0 }}
+              className="border border-[#18181B] bg-white grid grid-cols-1 lg:grid-cols-12"
             >
-              <div className="hairline-card rounded-3xl p-8 sm:p-10">
-                <div className="flex items-center gap-3 mb-6">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500/15 border border-indigo-400/25 text-indigo-300">
-                    <ShieldCheck className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <p className="text-xs font-mono text-indigo-400 uppercase tracking-wider">
-                      Privacy &amp; Consent Notice
-                    </p>
-                    <h1 className="text-2xl font-semibold text-white">
-                      {eventInfo?.name || "Event Gallery"}
-                    </h1>
+              <div className="lg:col-span-5 bg-[#0B0B0D] text-white p-8 sm:p-10 flex flex-col justify-between">
+                <div>
+                  <div className="inline-flex items-center gap-2 rounded-full bg-[#22C55E] px-3 py-1 text-[10px] font-mono font-bold uppercase text-[#0B0B0D] mb-6">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    ZERO-STORAGE PRIVACY
                   </div>
-                </div>
-
-                <div className="rounded-2xl border border-white/[0.08] bg-black/40 p-5 text-sm leading-relaxed text-slate-300 mb-6 space-y-3">
-                  <p>
-                    {eventInfo?.privacy_notice ||
-                      "Your selfie is used strictly to match your photographs in this single event and deleted immediately after matching."}
+                  <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400 mb-2">
+                    EVENT SELECTED
                   </p>
-                  <ul className="space-y-1.5 text-xs text-slate-400 pt-2 border-t border-white/[0.06]">
-                    <li>• Temporary selfie deleted automatically within seconds of embedding.</li>
-                    <li>• Strictly isolated to this event; no cross-event identity tracking.</li>
-                    <li>• Guest access token expires automatically after 24 hours.</li>
-                  </ul>
+                  <h1 className="font-display text-3xl font-bold uppercase tracking-tight mb-4">
+                    {eventInfo?.name || "Event Gallery"}
+                  </h1>
+                  <p className="text-sm leading-relaxed text-zinc-300">
+                    {eventInfo?.privacy_notice ||
+                      "Your selfie is used strictly for one-time facial vector matching in this isolated event archive and purged immediately."}
+                  </p>
                 </div>
 
-                <label className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-4 mb-6 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={consentChecked}
-                    onChange={(e) => setConsentChecked(e.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-white/20 bg-black accent-indigo-500"
-                  />
-                  <span className="text-sm text-slate-200">
-                    I understand and explicitly consent to temporary facial matching for{" "}
-                    <strong>{eventInfo?.name || "this event"}</strong>.
-                  </span>
-                </label>
+                <ul className="mt-8 pt-6 border-t border-white/15 space-y-2.5 text-xs font-mono text-zinc-300">
+                  <li>01 // One-time descriptor extraction</li>
+                  <li>02 // Zero retention of guest selfie image</li>
+                  <li>03 // Event-isolated 24h access session</li>
+                </ul>
+              </div>
 
-                <div className="flex items-center gap-3">
+              <div className="lg:col-span-7 p-8 sm:p-10 flex flex-col justify-between">
+                <div>
+                  <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#2F5BFF] font-semibold mb-2">
+                    CONSENT VERIFICATION
+                  </div>
+                  <h2 className="font-display text-2xl font-bold uppercase tracking-tight text-[#0B0B0D] mb-6">
+                    Confirm Biometric Scan Authorization
+                  </h2>
+
+                  <label className="flex items-start gap-3.5 border border-[#18181B] bg-[#FAFAFA] p-5 mb-6 cursor-pointer hover:bg-[#F4F5F7]">
+                    <input
+                      type="checkbox"
+                      checked={consentChecked}
+                      onChange={(e) => setConsentChecked(e.target.checked)}
+                      className="mt-1 h-4 w-4 accent-[#2F5BFF]"
+                    />
+                    <span className="text-sm text-[#0B0B0D] leading-relaxed">
+                      I understand and explicitly consent to temporary facial matching for{" "}
+                      <strong>{eventInfo?.name || "this event"}</strong> to locate my photographs.
+                    </span>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  {!initialSlug && (
+                    <button
+                      type="button"
+                      onClick={() => setStage("welcome")}
+                      className="rounded-full border border-[#18181B] px-5 py-3 text-xs font-mono font-semibold uppercase tracking-wider text-[#0B0B0D] hover:bg-[#F4F5F7] cursor-pointer"
+                    >
+                      Back
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setStage("welcome")}
-                    className="rounded-full border border-white/15 px-5 py-3 text-sm text-slate-300 hover:bg-white/5 cursor-pointer"
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!consentChecked || loading || !eventInfo?.index_ready}
+                    disabled={!consentChecked || loading || !eventInfo}
                     onClick={handleConsentSubmit}
-                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-indigo-500 py-3.5 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:opacity-40 cursor-pointer"
+                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#2F5BFF] px-7 py-3.5 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-[#1D46E8] disabled:opacity-40 cursor-pointer"
                   >
                     {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                    Accept &amp; Upload Selfie
+                    Continue to Scan
+                    <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>
               </div>
             </motion.section>
           )}
 
-          {/* STAGE 3 & 4: SELFIE UPLOAD + FACE VALIDATION */}
+          {/* STAGE 3: SCREEN 03 — BLACK/WHITE SPLIT SELFIE SCAN UI */}
           {stage === "upload" && (
             <motion.section
               key="upload"
-              initial={{ opacity: 0, y: 16 }}
+              initial={reduced ? undefined : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              className="mx-auto max-w-3xl"
+              exit={{ opacity: 0 }}
+              className="border border-[#18181B] bg-white grid grid-cols-1 lg:grid-cols-12"
             >
-              <div className="hairline-card rounded-3xl p-7 sm:p-10">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-7">
-                  <div>
-                    <p className="text-xs font-mono uppercase tracking-wider text-indigo-400 mb-1">
-                      {eventInfo?.name}
-                    </p>
-                    <h1 className="text-2xl sm:text-3xl font-semibold">Upload Your Selfie</h1>
+              {/* LEFT BLACK ARCHITECTURAL RAIL */}
+              <div className="lg:col-span-5 bg-[#0B0B0D] text-white p-7 sm:p-10 flex flex-col justify-between gap-6">
+                <div>
+                  <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400 mb-3">
+                    STEP 03 // BIOMETRIC SCAN
                   </div>
+                  <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase tracking-tight leading-[1.02] mb-5">
+                    Align Your Face Within the Bounds
+                  </h1>
+                  <span className="inline-flex items-center gap-2 rounded-full bg-[#22C55E] px-3 py-1 text-[10px] font-mono font-bold uppercase text-[#0B0B0D]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#0B0B0D]" />
+                    ZERO-STORAGE PRIVACY
+                  </span>
+
+                  <p className="text-xs leading-relaxed text-zinc-400 mt-5">
+                    Use good front lighting without heavy sunglasses or masks. Multi-face selfies let you tap your exact face before scanning.
+                  </p>
+                </div>
+
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#2F5BFF] px-5 py-3 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-[#1D46E8] cursor-pointer"
+                  >
+                    <Camera className="h-4 w-4" />
+                    Take Selfie
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-white/25 bg-white/5 px-5 py-3 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-white/10 cursor-pointer"
+                  >
+                    <Upload className="h-4 w-4" />
+                    Choose Photo
+                  </button>
                   {selfiePreview && (
                     <button
                       type="button"
@@ -535,14 +621,39 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                         setValidation(null);
                         setSelectedFaceIdx(undefined);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-xs text-slate-300 hover:bg-white/5 self-start cursor-pointer"
+                      className="w-full inline-flex items-center justify-center gap-1.5 pt-2 text-[11px] font-mono uppercase tracking-wider text-zinc-400 hover:text-white cursor-pointer"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      Retake / Change
+                      <RefreshCw className="h-3 w-3" />
+                      Clear &amp; Retake
                     </button>
                   )}
                 </div>
 
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="user"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleFileChosen(f);
+                  }}
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleFileChosen(f);
+                  }}
+                />
+              </div>
+
+              {/* RIGHT WHITE SCANNER WORKSPACE */}
+              <div className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-between bg-white">
                 {!selfiePreview ? (
                   <div
                     onDragOver={(e) => {
@@ -556,71 +667,30 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                       const f = e.dataTransfer.files?.[0];
                       if (f) handleFileChosen(f);
                     }}
-                    className={`rounded-2xl border-2 border-dashed p-10 sm:p-14 text-center transition-colors ${
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`flex-1 min-h-[340px] border-2 border-dashed flex flex-col items-center justify-center p-8 text-center transition-colors cursor-pointer ${
                       dragActive
-                        ? "border-indigo-400 bg-indigo-500/10"
-                        : "border-white/15 bg-black/30 hover:border-white/25"
+                        ? "border-[#2F5BFF] bg-blue-50/60"
+                        : "border-[#D4D4D8] bg-[#FAFAFA] hover:border-[#18181B]"
                     }`}
                   >
-                    <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/15 border border-indigo-400/25 text-indigo-300">
-                      <ScanFace className="h-7 w-7" />
+                    <div className="h-14 w-14 border border-[#18181B] bg-white flex items-center justify-center mb-4">
+                      <ScanFace className="h-6 w-6 text-[#2F5BFF]" />
                     </div>
-                    <h2 className="text-lg font-semibold text-white mb-2">
-                      Drop a clear front-facing selfie here
-                    </h2>
-                    <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto mb-7">
-                      Good lighting without sunglasses gives the highest recall. JPEG, PNG, or WebP up to 10 MB.
+                    <p className="font-display text-lg font-bold uppercase tracking-tight mb-1">
+                      Drop Selfie or Click to Upload
                     </p>
-
-                    <div className="flex flex-wrap items-center justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => cameraInputRef.current?.click()}
-                        className="inline-flex items-center gap-2 rounded-full bg-indigo-500 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-400 cursor-pointer"
-                      >
-                        <Camera className="h-4 w-4" />
-                        Take Selfie
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-6 py-3 text-sm font-medium text-white hover:bg-white/[0.08] cursor-pointer"
-                      >
-                        <Upload className="h-4 w-4" />
-                        Choose Photo
-                      </button>
-                    </div>
-
-                    <input
-                      ref={cameraInputRef}
-                      type="file"
-                      accept="image/*"
-                      capture="user"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) handleFileChosen(f);
-                      }}
-                    />
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) handleFileChosen(f);
-                      }}
-                    />
+                    <p className="text-xs font-mono text-[#52525B]">
+                      JPEG / PNG / WEBP • MAX 10 MB
+                    </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-                    {/* Interactive Preview with Selectable Face Boxes */}
-                    <div className="md:col-span-6 relative overflow-hidden rounded-2xl border border-white/10 bg-black">
+                  <div className="space-y-5">
+                    <div className="relative border border-[#18181B] bg-[#0B0B0D] overflow-hidden">
                       <img
                         src={selfiePreview}
                         alt="Selfie preview"
-                        className="w-full h-auto max-h-[380px] object-contain mx-auto"
+                        className="w-full h-auto max-h-[360px] object-contain mx-auto"
                       />
                       {validation &&
                         validation.image_width > 0 &&
@@ -641,169 +711,176 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                                 width: `${widthPct}%`,
                                 height: `${heightPct}%`,
                               }}
-                              className={`absolute rounded-lg border-2 transition-all cursor-pointer ${
+                              className={`absolute border-2 transition-all cursor-pointer ${
                                 active
-                                  ? "border-emerald-400 bg-emerald-400/10 shadow-[0_0_20px_rgba(52,211,153,0.45)]"
-                                  : "border-indigo-400/80 hover:border-white"
+                                  ? "border-[#2F5BFF] bg-[#2F5BFF]/10"
+                                  : "border-white/75 hover:border-[#2F5BFF]"
                               }`}
                             >
-                              <span className="absolute -top-6 left-0 rounded bg-black/80 px-1.5 py-0.5 text-[10px] font-mono text-white">
-                                Face #{face.index + 1}
+                              <span className="absolute -top-6 left-0 bg-[#2F5BFF] px-1.5 py-0.5 text-[10px] font-mono font-bold text-white">
+                                FACE #{face.index + 1}
                               </span>
                             </button>
                           );
                         })}
                     </div>
 
-                    {/* Validation Panel */}
-                    <div className="md:col-span-6 space-y-5">
-                      {loading && !validation ? (
-                        <div className="flex items-center gap-3 text-sm text-slate-300">
-                          <Loader2 className="h-5 w-5 animate-spin text-indigo-400" />
-                          Checking face clarity and alignment...
-                        </div>
-                      ) : validation ? (
-                        <div
-                          className={`rounded-2xl border p-4 text-sm ${
-                            validation.status === "ready"
-                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-                              : validation.status === "select_face"
-                              ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
-                              : "border-rose-500/30 bg-rose-500/10 text-rose-200"
-                          }`}
-                        >
-                          <p className="font-semibold mb-1">
-                            {validation.status === "ready"
-                              ? "Face Verified"
-                              : validation.status === "select_face"
-                              ? "Select Your Face"
-                              : "Selfie Needs Attention"}
-                          </p>
-                          <p className="text-xs opacity-90">{validation.message}</p>
-                        </div>
-                      ) : null}
-
-                      {validation?.status === "select_face" && (
-                        <div className="flex flex-wrap gap-2">
-                          {validation.usable_faces.map((f) => (
-                            <button
-                              key={f.index}
-                              type="button"
-                              onClick={() => setSelectedFaceIdx(f.index)}
-                              className={`rounded-full px-3.5 py-1.5 text-xs font-mono border cursor-pointer ${
-                                selectedFaceIdx === f.index
-                                  ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
-                                  : "border-white/15 text-slate-300"
-                              }`}
-                            >
-                              Select Face #{f.index + 1}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      <button
-                        type="button"
-                        disabled={!canSearch}
-                        onClick={handleStartSearch}
-                        className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-indigo-500 py-3.5 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:opacity-40 cursor-pointer"
+                    {loading && !validation ? (
+                      <div className="flex items-center gap-2.5 border border-[#E4E4E7] bg-[#FAFAFA] p-4 text-xs font-mono">
+                        <Loader2 className="h-4 w-4 animate-spin text-[#2F5BFF]" />
+                        CHECKING FACE CLARITY &amp; ALIGNMENT...
+                      </div>
+                    ) : validation ? (
+                      <div
+                        className={`border p-4 text-xs font-mono flex items-start justify-between gap-4 ${
+                          validation.status === "ready"
+                            ? "border-[#16A34A] bg-emerald-50 text-emerald-950"
+                            : validation.status === "select_face"
+                            ? "border-amber-500 bg-amber-50 text-amber-950"
+                            : "border-rose-500 bg-rose-50 text-rose-950"
+                        }`}
                       >
-                        <Sparkles className="h-4 w-4" />
-                        Find My Photos
-                      </button>
-                    </div>
+                        <div>
+                          <div className="font-bold uppercase mb-1">
+                            {validation.status === "ready"
+                              ? "FACIAL MAP // READY"
+                              : validation.status === "select_face"
+                              ? "MULTIPLE FACES DETECTED — SELECT YOURS"
+                              : "SELFIE NEEDS ATTENTION"}
+                          </div>
+                          <div>{validation.message}</div>
+                        </div>
+                        {validation.status === "ready" && (
+                          <span className="shrink-0 rounded-full bg-[#22C55E] px-3 py-1 text-[10px] font-bold uppercase text-[#0B0B0D]">
+                            ID VERIFIED
+                          </span>
+                        )}
+                      </div>
+                    ) : null}
+
+                    {validation?.status === "select_face" && (
+                      <div className="flex flex-wrap gap-2">
+                        {validation.usable_faces.map((f) => (
+                          <button
+                            key={f.index}
+                            type="button"
+                            onClick={() => setSelectedFaceIdx(f.index)}
+                            className={`px-3.5 py-1.5 text-xs font-mono font-semibold border cursor-pointer ${
+                              selectedFaceIdx === f.index
+                                ? "border-[#2F5BFF] bg-[#2F5BFF] text-white"
+                                : "border-[#18181B] bg-white text-[#0B0B0D]"
+                            }`}
+                          >
+                            SELECT FACE #{f.index + 1}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={!canSearch}
+                      onClick={handleStartSearch}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#2F5BFF] py-3.5 text-xs font-mono font-semibold uppercase tracking-wider text-white transition hover:bg-[#1D46E8] disabled:opacity-40 cursor-pointer"
+                    >
+                      Find My Photos
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
                   </div>
                 )}
               </div>
             </motion.section>
           )}
 
-          {/* STAGE 5: SEARCHING ANIMATION */}
+          {/* STAGE 4: SEARCHING */}
           {stage === "searching" && (
             <motion.section
               key="searching"
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
+              initial={reduced ? undefined : { opacity: 0 }}
+              animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="mx-auto max-w-lg text-center py-16"
+              className="mx-auto max-w-lg border border-[#18181B] bg-white p-10 text-center"
             >
-              <div className="hairline-card rounded-3xl p-10">
-                <div className="relative mx-auto mb-8 h-28 w-28 flex items-center justify-center">
+              <div className="relative mx-auto mb-7 h-24 w-24 border-2 border-[#18181B] flex items-center justify-center bg-[#FAFAFA]">
+                <ScanFace className="h-10 w-10 text-[#2F5BFF]" />
+                {!reduced && (
                   <motion.div
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
-                    className="absolute inset-0 rounded-full border-2 border-dashed border-indigo-400/40"
+                    animate={{ y: ["-40%", "40%", "-40%"] }}
+                    transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+                    className="absolute inset-x-1 h-0.5 bg-[#2F5BFF]"
                   />
-                  <motion.div
-                    animate={{ scale: [1, 1.15, 1], opacity: [0.4, 0.8, 0.4] }}
-                    transition={{ duration: 2, repeat: Infinity }}
-                    className="absolute inset-3 rounded-full bg-indigo-500/15"
-                  />
-                  <ScanFace className="h-10 w-10 text-indigo-300" />
-                </div>
-                <h2 className="text-2xl font-semibold mb-2">Matching Your Photographs</h2>
-                <p className="text-sm text-slate-400 mb-5">
-                  Comparing your aligned facial descriptor against{" "}
-                  <span className="text-white font-medium">{eventInfo?.name}</span>...
-                </p>
-                <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-mono text-indigo-300">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Status: {jobStatus}
-                </span>
+                )}
               </div>
+              <h2 className="font-display text-2xl font-bold uppercase tracking-tight mb-2">
+                Scanning Event Index
+              </h2>
+              <p className="text-sm text-[#52525B] mb-6">
+                Matching your facial descriptor across <strong>{eventInfo?.name}</strong>...
+              </p>
+              <span className="inline-flex items-center gap-2 border border-[#18181B] bg-[#0B0B0D] text-white px-4 py-1.5 text-xs font-mono uppercase">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2F5BFF]" />
+                STATUS: {jobStatus}
+              </span>
             </motion.section>
           )}
 
-          {/* STAGE 6 & 7: RESULTS GALLERY & DOWNLOADS */}
+          {/* STAGE 5: SCREEN 04 — NEO-SWISS SPLIT GALLERY (BLACK LEFT RAIL + WHITE GRID) */}
           {stage === "results" && (
             <motion.section
               key="results"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="space-y-6"
+              initial={reduced ? undefined : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="min-h-screen flex flex-col lg:flex-row bg-white"
             >
-              {/* Sticky Action Bar */}
-              <div className="hairline-card rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs font-mono uppercase tracking-wider text-indigo-400">
-                    {eventInfo?.name}
-                  </p>
-                  <h1 className="text-2xl font-semibold text-white">
-                    {matches.length === 0
-                      ? "No matching photos found"
-                      : `Found ${matches.length} photograph${matches.length === 1 ? "" : "s"}`}
-                  </h1>
-                </div>
+              {/* LEFT STICKY JET-BLACK ACTION RAIL */}
+              <aside className="lg:w-72 xl:w-80 shrink-0 bg-[#0B0B0D] text-white border-b lg:border-b-0 lg:border-r border-[#18181B] p-6 flex flex-col justify-between gap-6 lg:sticky lg:top-0 lg:h-screen">
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between">
+                    <a href="/" className="cursor-pointer">
+                      <BrandWordmark dark />
+                    </a>
+                    <span className="text-[10px] font-mono uppercase text-zinc-400">
+                      {matches.length} MATCHES
+                    </span>
+                  </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setStage("upload")}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-xs text-slate-300 hover:bg-white/5 cursor-pointer"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    New Selfie
-                  </button>
+                  <div className="border-t border-white/15 pt-5">
+                    <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400 mb-1">
+                      EVENT ARCHIVE
+                    </div>
+                    <h1 className="font-display text-xl font-bold uppercase tracking-tight">
+                      {eventInfo?.name}
+                    </h1>
+                  </div>
+
+                  {selfiePreview && (
+                    <div className="flex items-center gap-3 border border-white/20 bg-white/[0.03] p-2.5">
+                      <img
+                        src={selfiePreview}
+                        alt="Guest reference"
+                        className="h-12 w-12 object-cover border border-[#2F5BFF]"
+                      />
+                      <div>
+                        <span className="inline-block rounded-full bg-[#22C55E] px-2 py-0.5 text-[9px] font-mono font-bold uppercase text-[#0B0B0D]">
+                          ID VERIFIED
+                        </span>
+                        <div className="text-[11px] font-mono text-zinc-400 mt-1">
+                          Selfie auto-purged
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {matches.length > 0 && (
-                    <>
+                    <div className="space-y-2.5">
                       <button
                         type="button"
-                        onClick={() => {
-                          if (selectedIds.size === matches.length) {
-                            setSelectedIds(new Set());
-                          } else {
-                            setSelectedIds(new Set(matches.map((m) => m.photo_id)));
-                          }
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-xs text-slate-200 hover:bg-white/5 cursor-pointer"
+                        disabled={batchDownload?.status === "downloading"}
+                        onClick={() => handleBatchDownload(true)}
+                        className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#2F5BFF] px-4 py-3 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-[#1D46E8] disabled:opacity-50 cursor-pointer"
                       >
-                        {selectedIds.size === matches.length ? (
-                          <CheckSquare className="h-3.5 w-3.5 text-indigo-400" />
-                        ) : (
-                          <Square className="h-3.5 w-3.5" />
-                        )}
-                        {selectedIds.size === matches.length ? "Clear Selection" : "Select All"}
+                        <Download className="h-3.5 w-3.5" />
+                        Save All {matches.length} Originals
                       </button>
 
                       {selectedIds.size > 0 && (
@@ -811,153 +888,237 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                           type="button"
                           disabled={batchDownload?.status === "downloading"}
                           onClick={() => handleBatchDownload(false)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/20 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50 cursor-pointer"
+                          className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-mono font-semibold uppercase tracking-wider text-white hover:bg-white/20 disabled:opacity-50 cursor-pointer"
                         >
                           <FolderDown className="h-3.5 w-3.5" />
                           Save Selected ({selectedIds.size})
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        disabled={batchDownload?.status === "downloading"}
-                        onClick={() => handleBatchDownload(true)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-400 disabled:opacity-50 cursor-pointer"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        Save All Originals
-                      </button>
-                    </>
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (selectedIds.size === matches.length) {
+                              setSelectedIds(new Set());
+                            } else {
+                              setSelectedIds(new Set(matches.map((m) => m.photo_id)));
+                            }
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 border border-white/20 px-3 py-2 text-[11px] font-mono uppercase text-zinc-300 hover:bg-white/10 cursor-pointer"
+                        >
+                          {selectedIds.size === matches.length ? (
+                            <CheckSquare className="h-3.5 w-3.5 text-[#2F5BFF]" />
+                          ) : (
+                            <Square className="h-3.5 w-3.5" />
+                          )}
+                          {selectedIds.size === matches.length ? "Clear" : "Select All"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStage("upload")}
+                          className="inline-flex items-center justify-center gap-1.5 border border-white/20 px-3 py-2 text-[11px] font-mono uppercase text-zinc-300 hover:bg-white/10 cursor-pointer"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          New Selfie
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Direct R2 Save Telemetry in Sidebar */}
+                {batchDownload && batchDownload.status !== "idle" ? (
+                  <div className="border border-white/20 bg-white/[0.04] p-3.5 text-xs font-mono space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[#4ADE80] uppercase">
+                        {batchDownload.status === "done" ? "SAVED DIRECTLY" : "SAVING ORIGINALS"}
+                      </span>
+                      <span>
+                        {batchDownload.done}/{batchDownload.total}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full bg-[#2F5BFF] transition-all"
+                        style={{
+                          width: `${
+                            batchDownload.total > 0
+                              ? Math.round((batchDownload.done / batchDownload.total) * 100)
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </div>
+                    {batchDownload.error && (
+                      <div className="text-rose-400 text-[11px]">{batchDownload.error}</div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="border-t border-white/15 pt-4 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                    DIRECT R2 DELIVERY • ZERO ZIP DELAY
+                  </div>
+                )}
+              </aside>
+
+              {/* RIGHT WHITE ARCHITECTURAL GALLERY WORKSPACE */}
+              <div className="flex-1 min-w-0 bg-white">
+                {/* Filter Tabs Header */}
+                <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-[#18181B] px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-2 overflow-x-auto">
+                    {(
+                      [
+                        { id: "all", label: `ALL (${matches.length})` },
+                        { id: "very_high", label: `VERY HIGH (${veryHighCount})` },
+                        { id: "selected", label: `SELECTED (${selectedIds.size})` },
+                      ] as const
+                    ).map((tab) => {
+                      const active = galleryFilter === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setGalleryFilter(tab.id)}
+                          className={`px-3.5 py-1.5 text-[11px] font-mono font-semibold uppercase tracking-wider border transition-colors whitespace-nowrap cursor-pointer ${
+                            active
+                              ? "border-[#2F5BFF] bg-[#2F5BFF] text-white"
+                              : "border-transparent text-[#52525B] hover:border-[#E4E4E7] hover:text-[#0B0B0D]"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {matches.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setStage("upload")}
+                      className="rounded-full bg-[#2F5BFF] px-4 py-1.5 text-[11px] font-mono uppercase text-white cursor-pointer"
+                    >
+                      Try Another Selfie
+                    </button>
+                  )}
+                </div>
+
+                <div className="p-5 sm:p-8">
+                  {filteredMatches.length === 0 ? (
+                    <div className="border border-dashed border-[#D4D4D8] bg-[#FAFAFA] p-14 text-center">
+                      <p className="font-display text-xl font-bold uppercase text-[#0B0B0D] mb-2">
+                        {matches.length === 0
+                          ? "No Matching Photographs Found"
+                          : "No Photographs in This Filter"}
+                      </p>
+                      <p className="text-sm text-[#52525B] max-w-md mx-auto mb-6">
+                        {matches.length === 0
+                          ? "Try another well-lit selfie facing the camera cleanly."
+                          : "Switch back to ALL to inspect your matched photographs."}
+                      </p>
+                      {matches.length === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setStage("upload")}
+                          className="rounded-full bg-[#2F5BFF] px-6 py-2.5 text-xs font-mono font-semibold uppercase text-white cursor-pointer"
+                        >
+                          Upload New Selfie
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setGalleryFilter("all")}
+                          className="rounded-full border border-[#18181B] px-5 py-2 text-xs font-mono font-semibold uppercase cursor-pointer"
+                        >
+                          Show All Matches
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+                      {filteredMatches.map((item, idx) => {
+                        const checked = selectedIds.has(item.photo_id);
+                        const thumbSrc = item.thumbnail_url ? resolveApiUrl(item.thumbnail_url) : "";
+                        return (
+                          <div
+                            key={item.photo_id}
+                            className={`border bg-white group transition-all ${
+                              checked
+                                ? "border-[#2F5BFF] ring-2 ring-[#2F5BFF]"
+                                : "border-[#18181B]/20 hover:border-[#18181B]"
+                            }`}
+                          >
+                            <div className="relative aspect-[4/3] bg-[#F4F5F7] overflow-hidden border-b border-[#E4E4E7]">
+                              {thumbSrc ? (
+                                <img
+                                  src={thumbSrc}
+                                  alt={item.filename}
+                                  loading="lazy"
+                                  onClick={() => setLightboxIdx(idx)}
+                                  className="h-full w-full object-cover cursor-pointer transition-transform duration-300 group-hover:scale-[1.02]"
+                                />
+                              ) : (
+                                <div className="h-full flex items-center justify-center text-xs font-mono text-[#52525B]">
+                                  {item.filename}
+                                </div>
+                              )}
+
+                              {/* Neo-Swiss Top-Left Match Stamp */}
+                              <span className="absolute top-2.5 left-2.5 bg-[#0B0B0D] px-2 py-0.5 text-[10px] font-mono font-bold uppercase text-white">
+                                MATCH {String(idx + 1).padStart(2, "0")}
+                              </span>
+
+                              {/* Top-Right Selection Checkbox */}
+                              <button
+                                type="button"
+                                onClick={() => toggleSelection(item.photo_id)}
+                                aria-label={`Select ${item.filename}`}
+                                className={`absolute top-2.5 right-2.5 h-6 w-6 flex items-center justify-center border transition-colors cursor-pointer ${
+                                  checked
+                                    ? "bg-[#2F5BFF] border-[#2F5BFF] text-white"
+                                    : "bg-white/90 border-[#18181B] text-transparent hover:bg-white"
+                                }`}
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            {/* Crisp Structural Card Footer */}
+                            <div className="p-3 flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-mono font-semibold text-[#0B0B0D] truncate">
+                                  {item.filename}
+                                </div>
+                                <div className="text-[10px] font-mono uppercase text-[#52525B] mt-0.5">
+                                  {item.confidence_band} Confidence
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setLightboxIdx(idx)}
+                                  aria-label="Full screen"
+                                  className="h-8 w-8 border border-[#D4D4D8] hover:border-[#18181B] flex items-center justify-center text-[#0B0B0D] cursor-pointer"
+                                >
+                                  <Maximize2 className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadSingle(item.photo_id)}
+                                  aria-label="Download original"
+                                  className="h-8 w-8 bg-[#2F5BFF] hover:bg-[#1D46E8] flex items-center justify-center text-white cursor-pointer"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
               </div>
-
-              {/* Direct Download Progress Banner */}
-              {batchDownload && batchDownload.status !== "idle" && (
-                <div className="rounded-2xl border border-indigo-400/30 bg-indigo-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="text-sm flex items-center gap-2.5">
-                    {batchDownload.status === "downloading" && (
-                      <Loader2 className="h-4 w-4 animate-spin text-indigo-300 shrink-0" />
-                    )}
-                    {batchDownload.status === "done" && (
-                      <Check className="h-4 w-4 text-emerald-400 shrink-0" />
-                    )}
-                    <div>
-                      <span className="font-semibold text-white">Direct Original Save: </span>
-                      <span className="text-slate-300">
-                        {batchDownload.status === "done"
-                          ? `Saved ${batchDownload.done} full-resolution original${batchDownload.done === 1 ? "" : "s"}${
-                              batchDownload.mode === "folder" ? " directly to your selected folder." : "."
-                            }`
-                          : batchDownload.status === "failed"
-                          ? batchDownload.error || "Download interrupted."
-                          : `Saving ${batchDownload.done} / ${batchDownload.total} originals straight to your device...`}
-                      </span>
-                    </div>
-                  </div>
-                  {batchDownload.total > 0 && (
-                    <span className="text-xs font-mono text-indigo-200 shrink-0">
-                      {Math.round((batchDownload.done / batchDownload.total) * 100)}%
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Empty state */}
-              {matches.length === 0 ? (
-                <div className="hairline-card rounded-3xl p-12 text-center">
-                  <p className="text-base font-medium text-white mb-2">
-                    We couldn&apos;t find a match for this selfie
-                  </p>
-                  <p className="text-sm text-slate-400 max-w-md mx-auto mb-6">
-                    Try another well-lit photo facing the camera without glasses or heavy shadows.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setStage("upload")}
-                    className="rounded-full bg-indigo-500 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-400 cursor-pointer"
-                  >
-                    Try Another Selfie
-                  </button>
-                </div>
-              ) : (
-                /* Responsive Masonry-Style Gallery */
-                <div className="columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4">
-                  {matches.map((item, idx) => {
-                    const checked = selectedIds.has(item.photo_id);
-                    const thumbSrc = item.thumbnail_url ? resolveApiUrl(item.thumbnail_url) : "";
-                    return (
-                      <motion.div
-                        key={item.photo_id}
-                        initial={{ opacity: 0, y: 12 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: Math.min(idx * 0.03, 0.35) }}
-                        className={`break-inside-avoid relative overflow-hidden rounded-2xl border bg-[#11131a] group transition-all ${
-                          checked ? "border-indigo-400 ring-2 ring-indigo-500/40" : "border-white/[0.08]"
-                        }`}
-                      >
-                        {thumbSrc ? (
-                          <img
-                            src={thumbSrc}
-                            alt={item.filename}
-                            loading="lazy"
-                            onClick={() => setLightboxIdx(idx)}
-                            className="w-full h-auto object-cover cursor-pointer transition-transform duration-500 group-hover:scale-[1.03]"
-                          />
-                        ) : (
-                          <div className="aspect-[4/3] flex items-center justify-center text-xs text-slate-500">
-                            {item.filename}
-                          </div>
-                        )}
-
-                        {/* Selection Checkbox */}
-                        <button
-                          type="button"
-                          onClick={() => toggleSelection(item.photo_id)}
-                          aria-label={`Select ${item.filename}`}
-                          className={`absolute top-3 left-3 h-7 w-7 rounded-full flex items-center justify-center border transition-all cursor-pointer ${
-                            checked
-                              ? "bg-indigo-500 border-indigo-400 text-white"
-                              : "bg-black/60 border-white/25 text-transparent hover:border-white"
-                          }`}
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                        </button>
-
-                        {/* Confidence Pill */}
-                        <span className="absolute top-3 right-3 rounded-full bg-black/65 backdrop-blur px-2.5 py-0.5 text-[10px] font-mono text-indigo-200 border border-white/10">
-                          {item.confidence_band}
-                        </span>
-
-                        {/* Bottom Action Overlay */}
-                        <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex items-center justify-between opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                          <span className="text-xs text-slate-200 truncate max-w-[60%]">
-                            {item.filename}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setLightboxIdx(idx)}
-                              aria-label="Full screen"
-                              className="h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
-                            >
-                              <Maximize2 className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadSingle(item.photo_id)}
-                              aria-label="Download original"
-                              className="h-8 w-8 rounded-full bg-indigo-500 hover:bg-indigo-400 flex items-center justify-center text-white cursor-pointer"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              )}
             </motion.section>
           )}
         </AnimatePresence>
@@ -965,30 +1126,32 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
 
       {/* FULLSCREEN LIGHTBOX */}
       <AnimatePresence>
-        {lightboxIdx !== null && matches[lightboxIdx] && (
+        {lightboxIdx !== null && filteredMatches[lightboxIdx] && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-8"
+            className="fixed inset-0 z-50 bg-[#0B0B0D]/95 flex flex-col justify-between p-4 sm:p-8 text-white"
           >
-            <div className="flex items-center justify-between">
-              <div className="text-sm text-slate-300 font-mono">
-                {lightboxIdx + 1} / {matches.length} — {matches[lightboxIdx].filename}
+            <div className="flex items-center justify-between border-b border-white/15 pb-4">
+              <div className="text-xs sm:text-sm font-mono">
+                {String(lightboxIdx + 1).padStart(2, "0")} /{" "}
+                {String(filteredMatches.length).padStart(2, "0")} —{" "}
+                {filteredMatches[lightboxIdx].filename}
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => handleDownloadSingle(matches[lightboxIdx].photo_id)}
-                  className="inline-flex items-center gap-2 rounded-full bg-indigo-500 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-400 cursor-pointer"
+                  onClick={() => handleDownloadSingle(filteredMatches[lightboxIdx].photo_id)}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#2F5BFF] px-5 py-2 text-xs font-mono font-semibold uppercase text-white hover:bg-[#1D46E8] cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Download Original
+                  Save Original
                 </button>
                 <button
                   type="button"
                   onClick={() => setLightboxIdx(null)}
-                  className="h-9 w-9 rounded-full border border-white/15 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
+                  className="h-9 w-9 border border-white/25 flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -998,24 +1161,26 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
             <div className="relative flex-1 flex items-center justify-center my-4">
               <button
                 type="button"
-                onClick={() => setLightboxIdx((lightboxIdx - 1 + matches.length) % matches.length)}
-                className="absolute left-2 h-11 w-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
+                onClick={() =>
+                  setLightboxIdx((lightboxIdx - 1 + filteredMatches.length) % filteredMatches.length)
+                }
+                className="absolute left-2 h-11 w-11 border border-white/25 bg-[#0B0B0D]/80 hover:bg-[#2F5BFF] flex items-center justify-center text-white cursor-pointer"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
 
-              {matches[lightboxIdx].thumbnail_url && (
+              {filteredMatches[lightboxIdx].thumbnail_url && (
                 <img
-                  src={resolveApiUrl(matches[lightboxIdx].thumbnail_url!)}
-                  alt={matches[lightboxIdx].filename}
-                  className="max-h-[78vh] max-w-[86vw] object-contain rounded-xl shadow-2xl"
+                  src={resolveApiUrl(filteredMatches[lightboxIdx].thumbnail_url!)}
+                  alt={filteredMatches[lightboxIdx].filename}
+                  className="max-h-[78vh] max-w-[86vw] object-contain border border-white/20"
                 />
               )}
 
               <button
                 type="button"
-                onClick={() => setLightboxIdx((lightboxIdx + 1) % matches.length)}
-                className="absolute right-2 h-11 w-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
+                onClick={() => setLightboxIdx((lightboxIdx + 1) % filteredMatches.length)}
+                className="absolute right-2 h-11 w-11 border border-white/25 bg-[#0B0B0D]/80 hover:bg-[#2F5BFF] flex items-center justify-center text-white cursor-pointer"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
