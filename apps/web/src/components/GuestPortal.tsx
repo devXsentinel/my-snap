@@ -230,31 +230,34 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
 
     const triggerDirectLinks = async (
       items: Array<{ filename: string; download_url: string }>,
-      startIndex = 0
+      corsNote?: string
     ) => {
       setBatchDownload({
         status: "downloading",
-        done: startIndex,
+        done: 0,
         total: items.length,
         mode: "browser",
+        error: corsNote ?? null,
       });
-      for (let i = startIndex; i < items.length; i++) {
-        const item = items[i];
-        const a = document.createElement("a");
-        a.href = resolveApiUrl(item.download_url);
-        a.download = item.filename;
-        a.rel = "noopener";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+      for (let i = 0; i < items.length; i++) {
+        const url = resolveApiUrl(items[i].download_url);
+        // Use an independent hidden iframe per R2 attachment URL so consecutive downloads
+        // do not cancel earlier top-level navigations before headers arrive.
+        const iframe = document.createElement("iframe");
+        iframe.style.display = "none";
+        iframe.src = url;
+        document.body.appendChild(iframe);
+        setTimeout(() => iframe.remove(), 60_000);
+
         setBatchDownload({
           status: "downloading",
           done: i + 1,
           total: items.length,
           mode: "browser",
+          error: corsNote ?? null,
         });
         if (i + 1 < items.length) {
-          await new Promise((r) => setTimeout(r, 250));
+          await new Promise((r) => setTimeout(r, 400));
         }
       }
       setBatchDownload({
@@ -262,6 +265,7 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
         done: items.length,
         total: items.length,
         mode: "browser",
+        error: corsNote ?? null,
       });
     };
 
@@ -329,13 +333,16 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
           });
           return;
         } catch {
-          // If R2 CORS is not enabled for this origin yet, fall back to direct signed links
-          await triggerDirectLinks(batch.items, 0);
+          // If R2 CORS is not enabled for this origin yet, fall back to direct signed attachment frames
+          await triggerDirectLinks(
+            batch.items,
+            "R2 CORS not set on bucket — sent files to your default Downloads folder."
+          );
           return;
         }
       }
 
-      await triggerDirectLinks(batch.items, 0);
+      await triggerDirectLinks(batch.items);
     } catch (err) {
       const rawMsg = err instanceof Error ? err.message : "Batch download failed";
       const msg =
@@ -975,7 +982,11 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                       </div>
                     )}
                     {batchDownload.error && (
-                      <div className="text-rose-300 text-[11px] leading-snug">
+                      <div
+                        className={`text-[11px] leading-snug ${
+                          batchDownload.status === "failed" ? "text-rose-300" : "text-amber-300"
+                        }`}
+                      >
                         {batchDownload.error}
                       </div>
                     )}
