@@ -9,7 +9,7 @@
 ## 1. Prerequisites
 1. Install **Python 3.12 (64-bit)** from python.org (check *"Add Python to PATH"*).
 2. Install **Node.js 22+ LTS** (only needed if running the Next.js web UI locally).
-3. *(Optional for RTX GPU acceleration with ONNX Runtime 1.20+)* Install **NVIDIA CUDA Toolkit + cuDNN** matching your `onnxruntime-gpu` wheel, and ensure CUDA `bin/` is in your Windows `PATH`.
+3. *(Optional for RTX GPU acceleration)* `pyproject.toml` pins `onnxruntime-gpu` `<1.27.0` (CUDA 12.x + cuDNN 9.x). Ensure CUDA 12 + cuDNN 9 DLLs are installed via NVIDIA CUDA Toolkit or PyTorch CUDA 12 (`torch/lib` / `nvidia-cudnn-cu12`). `AuraFaceEmbedder` discovers `torch/lib` and `nvidia/*/bin` automatically on Windows.
 
 ## 2. Setup Environment
 ```powershell

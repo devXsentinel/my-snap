@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 import cv2
@@ -10,12 +12,58 @@ import numpy as np
 from packages.mysnap_core.recognition.alignment import l2_normalize
 from packages.mysnap_core.recognition.base import FaceEmbedder
 
+_DLL_HANDLES: list[object] = []
+
+
+def _register_cuda_dll_dirs() -> None:
+    """Register CUDA 12 / cuDNN 9 DLL directories on Windows so ONNX Runtime loads CUDAExecutionProvider."""
+    if sys.platform != "win32":
+        return
+
+    candidates: list[Path] = []
+    for prefix in {Path(sys.prefix), Path(sys.base_prefix)}:
+        sp = prefix / "Lib" / "site-packages"
+        candidates.append(sp / "torch" / "lib")
+        nvidia_dir = sp / "nvidia"
+        if nvidia_dir.is_dir():
+            for bin_dir in nvidia_dir.glob("*/bin"):
+                candidates.append(bin_dir)
+
+    cuda_env = os.environ.get("CUDA_PATH")
+    if cuda_env:
+        candidates.append(Path(cuda_env) / "bin")
+
+    current_path = os.environ.get("PATH", "")
+    added_paths: list[str] = []
+    for cand in candidates:
+        if not cand.is_dir():
+            continue
+        c_str = str(cand)
+        if hasattr(os, "add_dll_directory"):
+            try:
+                _DLL_HANDLES.append(os.add_dll_directory(c_str))
+            except OSError:
+                pass
+        if c_str not in current_path:
+            added_paths.append(c_str)
+    if added_paths:
+        os.environ["PATH"] = os.pathsep.join(added_paths) + os.pathsep + current_path
+
 
 class AuraFaceEmbedder(FaceEmbedder):
     """ONNX Runtime embedder for fal/AuraFace-v1 (glintr100.onnx, 512-d, Apache-2.0)."""
 
     def __init__(self, model_path: Path | str, *, use_gpu: bool = True) -> None:
+        if use_gpu:
+            _register_cuda_dll_dirs()
+
         import onnxruntime as ort
+
+        if use_gpu and hasattr(ort, "preload_dlls"):
+            try:
+                ort.preload_dlls()
+            except Exception:
+                pass
 
         self.model_path = Path(model_path)
         if not self.model_path.is_file():
