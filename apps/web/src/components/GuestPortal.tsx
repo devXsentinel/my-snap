@@ -227,6 +227,44 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
 
   const handleBatchDownload = async (downloadAll: boolean) => {
     setErrorMsg(null);
+
+    const triggerDirectLinks = async (
+      items: Array<{ filename: string; download_url: string }>,
+      startIndex = 0
+    ) => {
+      setBatchDownload({
+        status: "downloading",
+        done: startIndex,
+        total: items.length,
+        mode: "browser",
+      });
+      for (let i = startIndex; i < items.length; i++) {
+        const item = items[i];
+        const a = document.createElement("a");
+        a.href = resolveApiUrl(item.download_url);
+        a.download = item.filename;
+        a.rel = "noopener";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setBatchDownload({
+          status: "downloading",
+          done: i + 1,
+          total: items.length,
+          mode: "browser",
+        });
+        if (i + 1 < items.length) {
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      }
+      setBatchDownload({
+        status: "done",
+        done: items.length,
+        total: items.length,
+        mode: "browser",
+      });
+    };
+
     try {
       const payload = downloadAll
         ? { search_job_id: jobId, download_all: true }
@@ -255,79 +293,55 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
           mode: "folder",
         });
 
-        let doneCount = 0;
-        let cursor = 0;
-        const workerCount = Math.min(3, batch.items.length);
-        await Promise.all(
-          Array.from({ length: workerCount }, async () => {
-            while (cursor < batch.items.length) {
-              const item = batch.items[cursor++];
-              const resp = await fetch(resolveApiUrl(item.download_url));
-              if (!resp.ok) throw new Error(`Failed downloading ${item.filename}`);
-              const fh = await dirHandle.getFileHandle(item.filename, { create: true });
-              const writable = await fh.createWritable();
-              if (resp.body) {
-                await resp.body.pipeTo(writable);
-              } else {
-                await writable.write(await resp.blob());
-                await writable.close();
+        try {
+          let doneCount = 0;
+          let cursor = 0;
+          const workerCount = Math.min(3, batch.items.length);
+          await Promise.all(
+            Array.from({ length: workerCount }, async () => {
+              while (cursor < batch.items.length) {
+                const item = batch.items[cursor++];
+                const resp = await fetch(resolveApiUrl(item.download_url));
+                if (!resp.ok) throw new Error(`Failed downloading ${item.filename}`);
+                const fh = await dirHandle.getFileHandle(item.filename, { create: true });
+                const writable = await fh.createWritable();
+                if (resp.body) {
+                  await resp.body.pipeTo(writable);
+                } else {
+                  await writable.write(await resp.blob());
+                  await writable.close();
+                }
+                doneCount += 1;
+                setBatchDownload({
+                  status: "downloading",
+                  done: doneCount,
+                  total: batch.items.length,
+                  mode: "folder",
+                });
               }
-              doneCount += 1;
-              setBatchDownload({
-                status: "downloading",
-                done: doneCount,
-                total: batch.items.length,
-                mode: "folder",
-              });
-            }
-          })
-        );
-        setBatchDownload({
-          status: "done",
-          done: doneCount,
-          total: batch.items.length,
-          mode: "folder",
-        });
-        return;
-      }
-
-      setBatchDownload({
-        status: "downloading",
-        done: 0,
-        total: batch.items.length,
-        mode: "browser",
-      });
-      for (let i = 0; i < batch.items.length; i++) {
-        const item = batch.items[i];
-        const resp = await fetch(resolveApiUrl(item.download_url));
-        if (!resp.ok) throw new Error(`Failed downloading ${item.filename}`);
-        const blob = await resp.blob();
-        const objUrl = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = objUrl;
-        a.download = item.filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(objUrl), 1500);
-        setBatchDownload({
-          status: "downloading",
-          done: i + 1,
-          total: batch.items.length,
-          mode: "browser",
-        });
-        if (i + 1 < batch.items.length) {
-          await new Promise((r) => setTimeout(r, 150));
+            })
+          );
+          setBatchDownload({
+            status: "done",
+            done: doneCount,
+            total: batch.items.length,
+            mode: "folder",
+          });
+          return;
+        } catch {
+          // If R2 CORS is not enabled for this origin yet, fall back to direct signed links
+          await triggerDirectLinks(batch.items, 0);
+          return;
         }
       }
-      setBatchDownload({
-        status: "done",
-        done: batch.items.length,
-        total: batch.items.length,
-        mode: "browser",
-      });
+
+      await triggerDirectLinks(batch.items, 0);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Batch download failed";
+      const rawMsg = err instanceof Error ? err.message : "Batch download failed";
+      const msg =
+        rawMsg === "Not Found"
+          ? "Download endpoint returned 404 — restart the FastAPI backend so the new /downloads/batch-urls route is active."
+          : rawMsg;
       setBatchDownload((prev) => ({
         status: "failed",
         done: prev?.done ?? 0,
@@ -931,27 +945,39 @@ export function GuestPortal({ initialSlug }: { initialSlug?: string }) {
                 {batchDownload && batchDownload.status !== "idle" ? (
                   <div className="border border-white/20 bg-white/[0.04] p-3.5 text-xs font-mono space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[#4ADE80] uppercase">
-                        {batchDownload.status === "done" ? "SAVED DIRECTLY" : "SAVING ORIGINALS"}
+                      <span
+                        className={`uppercase ${
+                          batchDownload.status === "failed" ? "text-rose-400" : "text-[#4ADE80]"
+                        }`}
+                      >
+                        {batchDownload.status === "done"
+                          ? "SAVED DIRECTLY"
+                          : batchDownload.status === "failed"
+                          ? "SAVE FAILED"
+                          : "SAVING ORIGINALS"}
                       </span>
-                      <span>
-                        {batchDownload.done}/{batchDownload.total}
-                      </span>
+                      {batchDownload.total > 0 && (
+                        <span>
+                          {batchDownload.done}/{batchDownload.total}
+                        </span>
+                      )}
                     </div>
-                    <div className="h-1.5 w-full bg-white/10 overflow-hidden">
-                      <div
-                        className="h-full bg-[#2F5BFF] transition-all"
-                        style={{
-                          width: `${
-                            batchDownload.total > 0
-                              ? Math.round((batchDownload.done / batchDownload.total) * 100)
-                              : 0
-                          }%`,
-                        }}
-                      />
-                    </div>
+                    {batchDownload.total > 0 && (
+                      <div className="h-1.5 w-full bg-white/10 overflow-hidden">
+                        <div
+                          className={`h-full transition-all ${
+                            batchDownload.status === "failed" ? "bg-rose-500" : "bg-[#2F5BFF]"
+                          }`}
+                          style={{
+                            width: `${Math.round((batchDownload.done / batchDownload.total) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    )}
                     {batchDownload.error && (
-                      <div className="text-rose-400 text-[11px]">{batchDownload.error}</div>
+                      <div className="text-rose-300 text-[11px] leading-snug">
+                        {batchDownload.error}
+                      </div>
                     )}
                   </div>
                 ) : (
