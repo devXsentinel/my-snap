@@ -9,9 +9,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from packages.eventsnap_core.db.base import MetadataStore
-from packages.eventsnap_core.db.migrations import run_sqlite_migrations
-from packages.eventsnap_core.db.models import (
+from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.migrations import run_sqlite_migrations
+from packages.mysnap_core.db.models import (
     AuditLogEntry,
     BoundingBox,
     DownloadJob,

@@ -101,7 +101,7 @@ Measured locally on a Windows 11 workstation (see [docs/BENCHMARK_REPORT.md](doc
 | `IndexIVFFlat` (`nlist=256`, `nprobe=16`) | 336.0 ms | 1.130 ms | 1.454 ms |
 | `IndexHNSWFlat` (`M=32`, `efSearch=64`, 50k slice) | 5,562.9 ms | 0.803 ms | 1.029 ms |
 
-In-process ASGI + SQLite WAL load testing across **100, 500, 1,000, and 2,000** virtual concurrent search submissions completed with **0 errors** across all 3,600 requests (for horizontal production scaling, switch `EVENTSNAP_METADATA_BACKEND=dynamodb`, `EVENTSNAP_QUEUE_BACKEND=sqs`, and `EVENTSNAP_STORAGE_BACKEND=r2`).
+In-process ASGI + SQLite WAL load testing across **100, 500, 1,000, and 2,000** virtual concurrent search submissions completed with **0 errors** across all 3,600 requests (for horizontal production scaling, switch `MYSNAP_METADATA_BACKEND=dynamodb`, `MYSNAP_QUEUE_BACKEND=sqs`, and `MYSNAP_STORAGE_BACKEND=r2`).
 
 ---
 
@@ -132,7 +132,7 @@ npm run dev
 Open:
 - **Landing Page**: `http://localhost:3000`
 - **Guest Portal**: `http://localhost:3000/find` (or `http://localhost:3000/events/demo-gala-2026`)
-- **Admin Studio**: `http://localhost:3000/admin` (credentials from `EVENTSNAP_ADMIN_USERNAME` / `EVENTSNAP_ADMIN_PASSWORD` in `.env`)
+- **Admin Studio**: `http://localhost:3000/admin` (credentials from `MYSNAP_ADMIN_USERNAME` / `MYSNAP_ADMIN_PASSWORD` in `.env`)
 
 ### 3. Local Windows Desktop Indexer & CLI
 ```powershell
@@ -157,7 +157,7 @@ Open:
 ```text
 my-snap/
 ├── apps/web/                     # Next.js 15 TypeScript + Tailwind + Motion frontend
-├── packages/eventsnap_core/      # Shared recognition, FAISS bundles, DB repos, R2/local storage
+├── packages/mysnap_core/      # Shared recognition, FAISS bundles, DB repos, R2/local storage
 ├── services/
 │   ├── local_indexer/            # Windows 11 batch indexer, Drive OAuth, cloud sync, CLI & GUI
 │   ├── api/                      # FastAPI gateway, auth/RBAC, rate limiter, SSE, async ZIPs

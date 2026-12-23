@@ -7,7 +7,7 @@
 
 ## 1. Open-Source Reference Architecture Analysis
 
-Before designing EventSnap AI, three open-source media and face-recognition platforms were studied to extract proven architectural patterns while strictly respecting software and model licenses.
+Before designing MY SNAP, three open-source media and face-recognition platforms were studied to extract proven architectural patterns while strictly respecting software and model licenses.
 
 ### 1.1 Exadel CompreFace (`exadel-inc/CompreFace`)
 
@@ -19,13 +19,13 @@ Before designing EventSnap AI, three open-source media and face-recognition plat
     2. **Alignment:** Affine warp of the face crop to canonical template coordinates so tilt/scale variations do not corrupt embeddings.
     3. **Embedding Calculation:** Extract fixed-length normalized vector embeddings.
     4. **Matching:** Compare normalized vectors via cosine similarity / Euclidean distance against stored subject embeddings.
-- **Patterns Adopted in EventSnap AI:**
+- **Patterns Adopted in MY SNAP:**
   - Strict separation between the public/API tier and the ML inference worker.
   - Pluggable `FaceRecognitionBackend` abstraction (detector + aligner + embedder) so models can be swapped without rewriting indexing or search logic.
   - Identical preprocessing and alignment at both indexing time and guest-query time.
   - Configurable detection confidence, minimum face size, blur rejection, and similarity thresholds.
 - **Patterns Excluded:**
-  - CompreFace stores embeddings in PostgreSQL and performs linear/DB scans per collection, and ships a heavy Java/Spring + multi-DB Docker stack. EventSnap replaces this with a local-first SQLite + FAISS pipeline for 50k photos and a lean FastAPI + FAISS + SQS + DynamoDB cloud search tier.
+  - CompreFace stores embeddings in PostgreSQL and performs linear/DB scans per collection, and ships a heavy Java/Spring + multi-DB Docker stack. MY SNAP replaces this with a local-first SQLite + FAISS pipeline for 50k photos and a lean FastAPI + FAISS + SQS + DynamoDB cloud search tier.
 
 ### 1.2 Immich (`immich-app/immich`)
 
@@ -35,7 +35,7 @@ Before designing EventSnap AI, three open-source media and face-recognition plat
   - **Ingestion & Deduplication:** Computes cryptographic file hashes (SHA-1/SHA-256) and tracks source device/asset IDs (`localIdentifier`) to prevent duplicate ingestion and redundant ML work.
   - **Thumbnail & Preview Hierarchy:** Generates web-optimized thumbnails/previews (`sharp` / `libvips`) so galleries load rapidly and ML runs on bounded-resolution decoded images rather than 40 MB RAW files, while keeping originals untouched.
   - **Hardware Acceleration:** Supports CUDA/ONNX Runtime execution providers in the ML worker.
-- **Patterns Adopted in EventSnap AI:**
+- **Patterns Adopted in MY SNAP:**
   - Dual-key deduplication (`drive_file_id` + `sha256` content hash).
   - Generating optimized WebP/JPEG thumbnails for fast masonry gallery delivery and keeping originals private in object storage.
   - Bounded-memory batch streaming during bulk ingestion (never loading 50k images into RAM).
@@ -47,7 +47,7 @@ Before designing EventSnap AI, three open-source media and face-recognition plat
 - **Architecture Inspected:**
   - Django + DRF (`uvicorn`) API, database-backed job queue (`apps/backend/api/jobs`), background worker supervisor (`manage.py run_workers`), and internal HTTP ML sidecar services (`start_service` with health supervision and idle memory reclamation).
   - **ML Migration Lesson:** LibrePhotos migrated away from `dlib` (`face_recognition`) to **ONNX Runtime** pipelines for drastically faster throughput, cleaner packaging without C++ compiler toolchains, better pose/lighting robustness, and lower memory overhead.
-- **Patterns Adopted in EventSnap AI:**
+- **Patterns Adopted in MY SNAP:**
   - Pure **ONNX Runtime** inference (`onnxruntime-gpu` locally on Windows RTX 4050, `onnxruntime` CPU/GPU in cloud containers) — avoids shipping multi-gigabyte PyTorch dependencies in lean cloud search workers.
   - Persistent SQLite job/manifest state for crash-safe pause, resume, and retry-failed workflows.
   - Explicit worker health monitoring and telemetry (throughput, queue depth, RAM/GPU usage).
@@ -71,7 +71,7 @@ Before designing EventSnap AI, three open-source media and face-recognition plat
 1. **Accuracy vs. Licensing (`AuraFace-v1` vs. InsightFace `buffalo_l`):**
    - `fal/AuraFace-v1` (`glintr100.onnx`) uses the same ResNet100 architecture and `112x112` RGB `[-1, 1]` 5-point ArcFace alignment as InsightFace, making it a clean commercial-safe drop-in.
    - Community evaluations note slightly lower separation on certain demographic edge cases compared to non-commercial InsightFace weights, meaning cosine similarity thresholds should be calibrated (typically `0.38–0.48` vs `0.35–0.42`).
-   - **Mitigation:** EventSnap includes a built-in **Threshold Calibration CLI & Evaluation Report** (`calibrate_thresholds.py`) that measures False Acceptance Rate (FAR / false positives) and False Rejection Rate (FRR / false negatives) on representative labelled event samples before going live, plus a completely swappable `FaceRecognitionBackend` interface.
+   - **Mitigation:** MY SNAP includes a built-in **Threshold Calibration CLI & Evaluation Report** (`calibrate_thresholds.py`) that measures False Acceptance Rate (FAR / false positives) and False Rejection Rate (FRR / false negatives) on representative labelled event samples before going live, plus a completely swappable `FaceRecognitionBackend` interface.
 2. **YuNet + 5-Point Alignment:**
    - YuNet directly predicts `(x, y, w, h)`, confidence score, and **5 facial landmarks** (right eye, left eye, nose tip, right mouth corner, left mouth corner) in a single forward pass (~2–8 ms).
    - Feeding those exact 5 landmarks into `cv2.estimateAffinePartial2D` against standard `ARCFACE_DST` `(112, 112)` coordinates produces canonical aligned crops for both `AuraFace-v1` and `SFace`.

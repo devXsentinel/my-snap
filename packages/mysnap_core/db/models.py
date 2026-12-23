@@ -1,4 +1,4 @@
-"""Normalized domain models for EventSnap AI."""
+"""Normalized domain models for MY SNAP."""
 
 from __future__ import annotations
 

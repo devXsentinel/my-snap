@@ -9,18 +9,18 @@ from typing import Optional
 
 import customtkinter as ctk
 
-from packages.eventsnap_core.config import get_settings
-from packages.eventsnap_core.db.models import Event
-from packages.eventsnap_core.db.sqlite_repo import SQLiteMetadataStore
-from packages.eventsnap_core.recognition.factory import create_recognition_service
-from packages.eventsnap_core.storage.r2_client import create_object_store
+from packages.mysnap_core.config import get_settings
+from packages.mysnap_core.db.models import Event
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
+from packages.mysnap_core.recognition.factory import create_recognition_service
+from packages.mysnap_core.storage.r2_client import create_object_store
 from services.local_indexer.cloud_sync import CloudSyncService
 from services.local_indexer.gdrive_source import GoogleDriveSource, extract_drive_folder_id
 from services.local_indexer.local_source import LocalFolderSource
 from services.local_indexer.pipeline import IndexingProgress, LocalIndexingPipeline
 
 
-class EventSnapDesktopApp(ctk.CTk):
+class MySnapDesktopApp(ctk.CTk):
     """Native dark-mode Windows 11 workstation app for bulk event photo indexing."""
 
     def __init__(self) -> None:
@@ -335,7 +335,7 @@ class EventSnapDesktopApp(ctk.CTk):
 
 
 def launch() -> None:
-    app = EventSnapDesktopApp()
+    app = MySnapDesktopApp()
     app.mainloop()
 
 

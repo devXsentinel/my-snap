@@ -10,5 +10,5 @@ COPY scripts ./scripts
 
 RUN pip install --no-cache-dir -e . && python scripts/download_models.py
 
-ENV EVENTSNAP_ENV=production
+ENV MYSNAP_ENV=production
 CMD ["python", "-m", "services.search_worker.worker"]

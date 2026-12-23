@@ -9,11 +9,11 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Optional
 
-from packages.eventsnap_core.config import Settings
-from packages.eventsnap_core.db.base import MetadataStore
-from packages.eventsnap_core.db.models import DownloadJob, DownloadJobStatus, utc_now
-from packages.eventsnap_core.logging_setup import get_logger
-from packages.eventsnap_core.storage.base import ObjectStore
+from packages.mysnap_core.config import Settings
+from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.models import DownloadJob, DownloadJobStatus, utc_now
+from packages.mysnap_core.logging_setup import get_logger
+from packages.mysnap_core.storage.base import ObjectStore
 
 logger = get_logger(__name__)
 

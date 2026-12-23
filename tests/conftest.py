@@ -1,4 +1,4 @@
-"""Shared pytest fixtures for EventSnap AI."""
+"""Shared pytest fixtures for MY SNAP."""
 
 from __future__ import annotations
 
@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from packages.eventsnap_core.config import Settings
-from packages.eventsnap_core.db.sqlite_repo import SQLiteMetadataStore
-from packages.eventsnap_core.recognition.factory import create_recognition_service
-from packages.eventsnap_core.storage.local_store import LocalObjectStore
+from packages.mysnap_core.config import Settings
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
+from packages.mysnap_core.recognition.factory import create_recognition_service
+from packages.mysnap_core.storage.local_store import LocalObjectStore
 
 
 @pytest.fixture()
@@ -20,7 +20,7 @@ def test_settings(tmp_path: Path) -> Settings:
         metadata_backend="sqlite",
         queue_backend="local",
         data_dir=tmp_path / "data",
-        sqlite_path=tmp_path / "data" / "eventsnap.db",
+        sqlite_path=tmp_path / "data" / "mysnap.db",
         models_dir=Path("./data/models").resolve(),
         index_dir=tmp_path / "data" / "indexes",
         temp_dir=tmp_path / "data" / "tmp",

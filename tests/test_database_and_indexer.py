@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from packages.eventsnap_core.db.models import Event, IndexingStatus, Photo
+from packages.mysnap_core.db.models import Event, IndexingStatus, Photo
 from services.local_indexer.local_source import LocalFolderSource
 from services.local_indexer.pipeline import LocalIndexingPipeline
 
@@ -98,7 +98,7 @@ def test_extract_drive_folder_id_formats():
 def test_stream_cleanup_cache_and_cloud_sync_thumbnail_backfill(
     tmp_path: Path, test_settings, sqlite_db, local_store, sface_recognition
 ):
-    from packages.eventsnap_core.storage.local_store import LocalObjectStore
+    from packages.mysnap_core.storage.local_store import LocalObjectStore
     from services.local_indexer.cloud_sync import CloudSyncService
 
     cache_dir = tmp_path / "gdrive_cache"

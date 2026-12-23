@@ -7,11 +7,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from packages.eventsnap_core.config import Settings, get_settings
-from packages.eventsnap_core.recognition.aurafaces_embedder import AuraFaceEmbedder
-from packages.eventsnap_core.recognition.base import FaceRecognitionService
-from packages.eventsnap_core.recognition.sface_embedder import SFaceEmbedder
-from packages.eventsnap_core.recognition.yunet_detector import YuNetFaceDetector
+from packages.mysnap_core.config import Settings, get_settings
+from packages.mysnap_core.recognition.aurafaces_embedder import AuraFaceEmbedder
+from packages.mysnap_core.recognition.base import FaceRecognitionService
+from packages.mysnap_core.recognition.sface_embedder import SFaceEmbedder
+from packages.mysnap_core.recognition.yunet_detector import YuNetFaceDetector
 
 MODEL_SPECS: dict[str, dict[str, str]] = {
     "yunet": {

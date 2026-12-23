@@ -1,4 +1,4 @@
-"""Typer CLI for the EventSnap AI local Windows indexing service."""
+"""Typer CLI for the MY SNAP local Windows indexing service."""
 
 from __future__ import annotations
 
@@ -11,13 +11,13 @@ from rich.console import Console
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeRemainingColumn
 from rich.table import Table
 
-from packages.eventsnap_core.config import get_settings
-from packages.eventsnap_core.db.models import Event, EventStatus
-from packages.eventsnap_core.db.sqlite_repo import SQLiteMetadataStore
-from packages.eventsnap_core.logging_setup import configure_logging
-from packages.eventsnap_core.recognition.calibration import calibrate_from_directory
-from packages.eventsnap_core.recognition.factory import create_recognition_service
-from packages.eventsnap_core.storage.r2_client import create_object_store
+from packages.mysnap_core.config import get_settings
+from packages.mysnap_core.db.models import Event, EventStatus
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
+from packages.mysnap_core.logging_setup import configure_logging
+from packages.mysnap_core.recognition.calibration import calibrate_from_directory
+from packages.mysnap_core.recognition.factory import create_recognition_service
+from packages.mysnap_core.storage.r2_client import create_object_store
 from services.local_indexer.cloud_sync import CloudSyncService
 from services.local_indexer.gdrive_source import GoogleDriveSource, extract_drive_folder_id
 from services.local_indexer.local_source import LocalFolderSource
@@ -190,7 +190,7 @@ def retry_failed(event_id: str = typer.Option(...)) -> None:
     event = db.get_event(event_id) or db.get_event_by_slug(event_id)
     if not event:
         raise typer.Exit(1)
-    from packages.eventsnap_core.db.models import IndexingStatus
+    from packages.mysnap_core.db.models import IndexingStatus
 
     failed = db.list_photos(event.id, status=IndexingStatus.FAILED, limit=50_000)
     db.reset_failed_photos(event.id)

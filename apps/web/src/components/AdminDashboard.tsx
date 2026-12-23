@@ -119,7 +119,7 @@ export function AdminDashboard() {
   const [retentionInput, setRetentionInput] = useState(720);
 
   useEffect(() => {
-    const saved = window.sessionStorage.getItem("eventsnap_admin_token");
+    const saved = window.sessionStorage.getItem("mysnap_admin_token");
     if (saved) setToken(saved);
   }, []);
 
@@ -159,7 +159,7 @@ export function AdminDashboard() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to load admin telemetry";
       if (msg.toLowerCase().includes("401") || msg.toLowerCase().includes("expired")) {
-        window.sessionStorage.removeItem("eventsnap_admin_token");
+        window.sessionStorage.removeItem("mysnap_admin_token");
         setToken("");
       }
       setBanner(msg);
@@ -185,7 +185,7 @@ export function AdminDashboard() {
     setAuthError(null);
     try {
       const res = await adminApi.login(username, password);
-      window.sessionStorage.setItem("eventsnap_admin_token", res.token);
+      window.sessionStorage.setItem("mysnap_admin_token", res.token);
       setToken(res.token);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Login failed");
@@ -232,7 +232,7 @@ export function AdminDashboard() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter EVENTSNAP_ADMIN_PASSWORD"
+                placeholder="Enter MYSNAP_ADMIN_PASSWORD"
                 className="w-full rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5 text-sm text-white focus:border-indigo-400 focus:outline-none"
               />
             </div>
@@ -300,7 +300,7 @@ export function AdminDashboard() {
           <button
             type="button"
             onClick={() => {
-              window.sessionStorage.removeItem("eventsnap_admin_token");
+              window.sessionStorage.removeItem("mysnap_admin_token");
               setToken("");
             }}
             className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 cursor-pointer"

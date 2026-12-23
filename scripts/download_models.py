@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from packages.eventsnap_core.config import get_settings
-from packages.eventsnap_core.recognition.factory import MODEL_SPECS, ensure_model_downloaded, sha256_file
+from packages.mysnap_core.config import get_settings
+from packages.mysnap_core.recognition.factory import MODEL_SPECS, ensure_model_downloaded, sha256_file
 
 
 def main() -> None:

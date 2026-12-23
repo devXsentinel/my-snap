@@ -12,21 +12,25 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import urlencode
 
-from packages.eventsnap_core.storage.base import ObjectStore
+from packages.mysnap_core.storage.base import ObjectStore
 
 
 class LocalObjectStore(ObjectStore):
     """Stores objects on local disk and issues HMAC-signed URLs verified by FastAPI."""
 
     def __init__(self, root_dir: Path | str, signing_secret: str) -> None:
-        self.root_dir = Path(root_dir).resolve()
-        self.root_dir.mkdir(parents=True, exist_ok=True)
+        p = Path(root_dir)
+        p.mkdir(parents=True, exist_ok=True)
+        self.root_dir = p.resolve()
         self._secret = signing_secret.encode("utf-8")
 
     def _resolve(self, key: str) -> Path:
-        clean_key = key.lstrip("/").replace("..", "")
-        target = (self.root_dir / clean_key).resolve()
-        if not str(target).startswith(str(self.root_dir)):
+        clean_key = key.replace("\\", "/").lstrip("/")
+        parts = [part for part in clean_key.split("/") if part and part != "."]
+        if any(part == ".." for part in parts):
+            raise ValueError(f"Invalid object key: {key}")
+        target = self.root_dir.joinpath(*parts) if parts else self.root_dir
+        if not target.is_relative_to(self.root_dir):
             raise ValueError(f"Invalid object key: {key}")
         return target
 

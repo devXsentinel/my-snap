@@ -19,12 +19,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from packages.eventsnap_core.config import Settings
-from packages.eventsnap_core.db.models import Event
-from packages.eventsnap_core.db.sqlite_repo import SQLiteMetadataStore
-from packages.eventsnap_core.recognition.alignment import l2_normalize
-from packages.eventsnap_core.recognition.factory import create_recognition_service
-from packages.eventsnap_core.storage.local_store import LocalObjectStore
+from packages.mysnap_core.config import Settings
+from packages.mysnap_core.db.models import Event
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
+from packages.mysnap_core.recognition.alignment import l2_normalize
+from packages.mysnap_core.recognition.factory import create_recognition_service
+from packages.mysnap_core.storage.local_store import LocalObjectStore
 from services.api.main import create_app
 from services.local_indexer.local_source import LocalFolderSource
 from services.local_indexer.pipeline import LocalIndexingPipeline
@@ -215,7 +215,7 @@ def main() -> None:
             asyncio.run(run_all())
 
     report_md = [
-        "# EventSnap AI — Benchmark Report",
+        "# MY SNAP — Benchmark Report",
         "",
         f"- **Model:** `{rec.model_version}` (`{rec.embedder.execution_provider}`)",
         f"- **Host RAM:** {round(psutil.virtual_memory().total / (1024**3), 1)} GB | CPU cores: {psutil.cpu_count()}",

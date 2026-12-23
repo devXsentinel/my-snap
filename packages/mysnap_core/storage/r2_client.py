@@ -10,9 +10,9 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from packages.eventsnap_core.config import Settings, get_settings
-from packages.eventsnap_core.storage.base import ObjectStore
-from packages.eventsnap_core.storage.local_store import LocalObjectStore
+from packages.mysnap_core.config import Settings, get_settings
+from packages.mysnap_core.storage.base import ObjectStore
+from packages.mysnap_core.storage.local_store import LocalObjectStore
 
 
 class R2ObjectStore(ObjectStore):
@@ -105,7 +105,7 @@ def create_object_store(settings: Settings | None = None) -> ObjectStore:
     cfg = settings or get_settings()
     if cfg.storage_backend == "r2":
         if not cfg.r2_endpoint_url or not cfg.r2_access_key_id:
-            raise RuntimeError("EVENTSNAP_STORAGE_BACKEND=r2 requires R2 endpoint and credentials")
+            raise RuntimeError("MYSNAP_STORAGE_BACKEND=r2 requires R2 endpoint and credentials")
         return R2ObjectStore(
             endpoint_url=cfg.r2_endpoint_url,
             access_key_id=cfg.r2_access_key_id,

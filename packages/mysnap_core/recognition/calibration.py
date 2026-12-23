@@ -9,7 +9,7 @@ from typing import Iterable
 import cv2
 import numpy as np
 
-from packages.eventsnap_core.recognition.base import FaceRecognitionService
+from packages.mysnap_core.recognition.base import FaceRecognitionService
 
 
 @dataclass(slots=True)

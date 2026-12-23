@@ -31,7 +31,7 @@ Prepare a small labelled folder `<samples>/<person_name>/*.jpg` (3–5 photos pe
 This computes FAR, FRR, EER, and recommends the optimal cosine similarity threshold for your event's lighting conditions.
 
 ## 3. Sync to Cloudflare R2 & Publish
-Configure `EVENTSNAP_STORAGE_BACKEND=r2` and `EVENTSNAP_R2_*` in `.env`, then run:
+Configure `MYSNAP_STORAGE_BACKEND=r2` and `MYSNAP_R2_*` in `.env`, then run:
 ```powershell
-.\.venv\Scripts\python.exe -m services.local_indexer.cli sync-cloud --event-id annual-gala-2026 --remote-api-url "https://api.eventsnap.example.com" --admin-token "<JWT>"
+.\.venv\Scripts\python.exe -m services.local_indexer.cli sync-cloud --event-id annual-gala-2026 --remote-api-url "https://api.mysnap.example.com" --admin-token "<JWT>"
 ```

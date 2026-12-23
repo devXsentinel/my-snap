@@ -10,15 +10,15 @@ from typing import Optional
 import cv2
 import numpy as np
 
-from packages.eventsnap_core.config import Settings, get_settings
-from packages.eventsnap_core.db.base import MetadataStore
-from packages.eventsnap_core.db.models import SearchJobStatus, SearchResult
-from packages.eventsnap_core.db.store_factory import create_metadata_store
-from packages.eventsnap_core.logging_setup import configure_logging, get_logger
-from packages.eventsnap_core.recognition.base import FaceRecognitionService
-from packages.eventsnap_core.recognition.factory import create_recognition_service
-from packages.eventsnap_core.storage.base import ObjectStore
-from packages.eventsnap_core.storage.r2_client import create_object_store
+from packages.mysnap_core.config import Settings, get_settings
+from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.models import SearchJobStatus, SearchResult
+from packages.mysnap_core.db.store_factory import create_metadata_store
+from packages.mysnap_core.logging_setup import configure_logging, get_logger
+from packages.mysnap_core.recognition.base import FaceRecognitionService
+from packages.mysnap_core.recognition.factory import create_recognition_service
+from packages.mysnap_core.storage.base import ObjectStore
+from packages.mysnap_core.storage.r2_client import create_object_store
 from services.api.queue import LocalSearchQueue, SQSSearchQueue, SearchQueue, SearchQueueMessage
 from services.search_worker.index_manager import WorkerIndexManager
 
@@ -205,7 +205,7 @@ def main() -> None:
         recognition=recognition,
         concurrency=4,
     )
-    logger.info("Starting standalone EventSnap search worker (%s)", recognition.model_version)
+    logger.info("Starting standalone MY SNAP search worker (%s)", recognition.model_version)
     executor = worker.start_background()
     try:
         while True:

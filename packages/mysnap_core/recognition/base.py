@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Optional
 import numpy as np
 
 if TYPE_CHECKING:
-    from packages.eventsnap_core.db.base import MetadataStore
-    from packages.eventsnap_core.index.faiss_store import FaissVectorStore
+    from packages.mysnap_core.db.base import MetadataStore
+    from packages.mysnap_core.index.faiss_store import FaissVectorStore
 
 
 @dataclass(slots=True)
@@ -105,7 +105,7 @@ class FaceRecognitionService:
         only_usable: bool = False,
     ) -> list[DetectedFace]:
         """Detect faces, align 112x112 crops, and apply quality/blur gating."""
-        from packages.eventsnap_core.recognition.alignment import (
+        from packages.mysnap_core.recognition.alignment import (
             align_face_5pt,
             compute_blur_variance,
             validate_face_geometry,
@@ -205,7 +205,7 @@ class FaceRecognitionService:
     ) -> int:
         """Rebuild an event's FAISS index cleanly from stored local/accessible photo files."""
         import cv2
-        from packages.eventsnap_core.db.models import BoundingBox, Face, IndexingStatus
+        from packages.mysnap_core.db.models import BoundingBox, Face, IndexingStatus
 
         vector_store.reset()
         next_ref = 1

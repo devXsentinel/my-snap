@@ -7,8 +7,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from packages.eventsnap_core.recognition.alignment import l2_normalize
-from packages.eventsnap_core.recognition.base import FaceEmbedder
+from packages.mysnap_core.recognition.alignment import l2_normalize
+from packages.mysnap_core.recognition.base import FaceEmbedder
 
 
 class AuraFaceEmbedder(FaceEmbedder):

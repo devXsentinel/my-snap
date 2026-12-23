@@ -21,4 +21,4 @@ Measured on Windows 11 workstation (single-process CPU execution for ONNX Runtim
 | 1,000 | 96.349 | 10.4 | 17,356.49 | 20,704.57 | 0 |
 | 2,000 | 144.914 | 13.8 | 12,862.02 | 14,531.80 | 0 |
 
-**Takeaway:** Zero errors across all 3,600 concurrent requests up to 2,000 virtual users. Single-node throughput is serialized by SQLite write locking (~13 req/s); in cloud production, switching `EVENTSNAP_METADATA_BACKEND=dynamodb`, `EVENTSNAP_QUEUE_BACKEND=sqs`, and `EVENTSNAP_STORAGE_BACKEND=r2` removes single-node SQLite contention across autoscaled ECS Fargate tasks.
+**Takeaway:** Zero errors across all 3,600 concurrent requests up to 2,000 virtual users. Single-node throughput is serialized by SQLite write locking (~13 req/s); in cloud production, switching `MYSNAP_METADATA_BACKEND=dynamodb`, `MYSNAP_QUEUE_BACKEND=sqs`, and `MYSNAP_STORAGE_BACKEND=r2` removes single-node SQLite contention across autoscaled ECS Fargate tasks.

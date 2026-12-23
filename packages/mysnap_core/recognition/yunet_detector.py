@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from packages.eventsnap_core.recognition.base import DetectedFace, FaceDetector
+from packages.mysnap_core.recognition.base import DetectedFace, FaceDetector
 
 
 class YuNetFaceDetector(FaceDetector):

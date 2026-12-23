@@ -10,9 +10,9 @@ COPY scripts ./scripts
 
 RUN pip install --no-cache-dir -e . && python scripts/download_models.py
 
-ENV EVENTSNAP_ENV=production
-ENV EVENTSNAP_API_HOST=0.0.0.0
-ENV EVENTSNAP_API_PORT=8000
+ENV MYSNAP_ENV=production
+ENV MYSNAP_API_HOST=0.0.0.0
+ENV MYSNAP_API_PORT=8000
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"

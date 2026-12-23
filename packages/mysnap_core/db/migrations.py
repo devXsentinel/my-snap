@@ -1,4 +1,4 @@
-"""Versioned SQLite database migrations for EventSnap AI."""
+"""Versioned SQLite database migrations for MY SNAP."""
 
 from __future__ import annotations
 

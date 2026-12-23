@@ -9,10 +9,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from packages.eventsnap_core.db.base import MetadataStore
-from packages.eventsnap_core.db.models import IndexVersion, IndexVersionStatus
-from packages.eventsnap_core.index.faiss_store import FaissVectorStore
-from packages.eventsnap_core.storage.base import ObjectStore
+from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.models import IndexVersion, IndexVersionStatus
+from packages.mysnap_core.index.faiss_store import FaissVectorStore
+from packages.mysnap_core.storage.base import ObjectStore
 
 
 def _sha256(path: Path) -> str:

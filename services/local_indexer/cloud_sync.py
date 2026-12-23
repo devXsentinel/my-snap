@@ -10,12 +10,12 @@ from typing import Callable, Optional
 
 import httpx
 
-from packages.eventsnap_core.config import Settings, get_settings
-from packages.eventsnap_core.db.base import MetadataStore
-from packages.eventsnap_core.db.models import AuditLogEntry, EventStatus, IndexingStatus
-from packages.eventsnap_core.index.bundle import IndexBundleManager
-from packages.eventsnap_core.index.faiss_store import FaissVectorStore
-from packages.eventsnap_core.storage.base import ObjectStore
+from packages.mysnap_core.config import Settings, get_settings
+from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.models import AuditLogEntry, EventStatus, IndexingStatus
+from packages.mysnap_core.index.bundle import IndexBundleManager
+from packages.mysnap_core.index.faiss_store import FaissVectorStore
+from packages.mysnap_core.storage.base import ObjectStore
 from services.local_indexer.thumbnails import generate_webp_thumbnail, validate_and_decode_image
 
 

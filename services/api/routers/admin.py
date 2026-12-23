@@ -12,9 +12,9 @@ import psutil
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 
-from packages.eventsnap_core.config import Settings
-from packages.eventsnap_core.db.base import MetadataStore
-from packages.eventsnap_core.db.models import (
+from packages.mysnap_core.config import Settings
+from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.models import (
     AuditLogEntry,
     Event,
     EventStatus,
@@ -22,8 +22,8 @@ from packages.eventsnap_core.db.models import (
     IndexVersion,
     Photo,
 )
-from packages.eventsnap_core.index.bundle import IndexBundleManager
-from packages.eventsnap_core.index.faiss_store import FaissVectorStore
+from packages.mysnap_core.index.bundle import IndexBundleManager
+from packages.mysnap_core.index.faiss_store import FaissVectorStore
 from services.api.auth import (
     create_access_token,
     get_app_settings,

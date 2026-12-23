@@ -7,11 +7,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from packages.eventsnap_core.db.models import Event
-from packages.eventsnap_core.index.bundle import IndexBundleManager
-from packages.eventsnap_core.index.faiss_store import FaissVectorStore
-from packages.eventsnap_core.recognition.alignment import l2_normalize
-from packages.eventsnap_core.recognition.calibration import evaluate_similarity_pairs
+from packages.mysnap_core.db.models import Event
+from packages.mysnap_core.index.bundle import IndexBundleManager
+from packages.mysnap_core.index.faiss_store import FaissVectorStore
+from packages.mysnap_core.recognition.alignment import l2_normalize
+from packages.mysnap_core.recognition.calibration import evaluate_similarity_pairs
 
 
 SAMPLE_SELFIE = Path("apps/web/public/images/showcase-selfie.jpg")
@@ -32,8 +32,8 @@ def test_real_face_detection_alignment_and_embedding(sface_recognition):
 
 
 def test_aurafaces_512d_embedding_pipeline():
-    from packages.eventsnap_core.config import Settings
-    from packages.eventsnap_core.recognition.factory import create_recognition_service
+    from packages.mysnap_core.config import Settings
+    from packages.mysnap_core.recognition.factory import create_recognition_service
 
     cfg = Settings(
         models_dir=Path("./data/models").resolve(),

@@ -1,11 +1,11 @@
-"""Abstract metadata repository interface for EventSnap AI."""
+"""Abstract metadata repository interface for MY SNAP."""
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from typing import Any, Optional
 
-from packages.eventsnap_core.db.models import (
+from packages.mysnap_core.db.models import (
     AuditLogEntry,
     DownloadJob,
     Event,

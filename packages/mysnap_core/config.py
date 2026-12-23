@@ -1,4 +1,4 @@
-"""Core configuration management for EventSnap AI."""
+"""Core configuration management for MY SNAP."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
-        env_prefix="EVENTSNAP_",
+        env_prefix="MYSNAP_",
         extra="ignore",
     )
 
@@ -27,7 +27,7 @@ class Settings(BaseSettings):
 
     # Paths
     data_dir: Path = Path("./data")
-    sqlite_path: Path = Path("./data/eventsnap.db")
+    sqlite_path: Path = Path("./data/mysnap.db")
     models_dir: Path = Path("./data/models")
     index_dir: Path = Path("./data/indexes")
     temp_dir: Path = Path("./data/tmp")
@@ -68,14 +68,14 @@ class Settings(BaseSettings):
     r2_endpoint_url: str = ""
     r2_access_key_id: str = ""
     r2_secret_access_key: str = ""
-    r2_bucket_name: str = "eventsnap-private"
+    r2_bucket_name: str = "mysnap-private"
     r2_thumbnails_public_url: str = ""
 
     # AWS
     aws_region: str = "ap-south-1"
     sqs_queue_url: str = ""
     sqs_dlq_url: str = ""
-    dynamodb_table_prefix: str = "eventsnap_prod_"
+    dynamodb_table_prefix: str = "mysnap_prod_"
 
     # API
     api_host: str = "0.0.0.0"

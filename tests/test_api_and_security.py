@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from packages.eventsnap_core.db.models import Event
+from packages.mysnap_core.db.models import Event
 from services.api.main import create_app
 from services.api.queue import LocalSearchQueue, SearchQueueMessage
 from services.local_indexer.local_source import LocalFolderSource

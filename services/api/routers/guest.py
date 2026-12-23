@@ -15,9 +15,9 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Reque
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from packages.eventsnap_core.config import Settings
-from packages.eventsnap_core.db.base import MetadataStore
-from packages.eventsnap_core.db.models import (
+from packages.mysnap_core.config import Settings
+from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.models import (
     AuditLogEntry,
     DownloadJob,
     DownloadJobStatus,
@@ -27,7 +27,7 @@ from packages.eventsnap_core.db.models import (
     new_id,
     utc_now,
 )
-from packages.eventsnap_core.recognition.base import FaceRecognitionService
+from packages.mysnap_core.recognition.base import FaceRecognitionService
 from services.api.auth import create_access_token, get_app_settings, get_db, require_guest_session
 from services.api.queue import SearchQueueMessage
 

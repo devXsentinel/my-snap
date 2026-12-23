@@ -10,8 +10,8 @@ from typing import Any, Optional
 import boto3
 from boto3.dynamodb.conditions import Key
 
-from packages.eventsnap_core.db.base import MetadataStore
-from packages.eventsnap_core.db.models import (
+from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.models import (
     AuditLogEntry,
     DownloadJob,
     DownloadJobStatus,

@@ -10,9 +10,9 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from packages.eventsnap_core.config import Settings, get_settings
-from packages.eventsnap_core.db.base import MetadataStore
-from packages.eventsnap_core.db.models import GuestSession
+from packages.mysnap_core.config import Settings, get_settings
+from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.models import GuestSession
 
 bearer_scheme = HTTPBearer(auto_error=False)
 

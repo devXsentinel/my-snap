@@ -2,7 +2,7 @@
 
 ## 1. High-Level Hybrid Architecture
 
-EventSnap AI splits bulk compute (local Windows RTX GPU) from peak guest serving (stateless cloud API + autoscaling search workers + R2 CDN/signed URLs):
+MY SNAP splits bulk compute (local Windows RTX GPU) from peak guest serving (stateless cloud API + autoscaling search workers + R2 CDN/signed URLs):
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────┐
@@ -52,7 +52,7 @@ EventSnap AI splits bulk compute (local Windows RTX GPU) from peak guest serving
 ## 2. Repository Layout
 
 ```
-eventsnap-ai/
+my-snap/
 ├── docs/
 │   ├── TECHNICAL_RESEARCH.md       # Repo & model licensing audit
 │   ├── ARCHITECTURE_PLAN.md        # System design & schema
@@ -61,7 +61,7 @@ eventsnap-ai/
 │   ├── CLOUD_DEPLOYMENT.md         # AWS ECS, SQS, DynamoDB, R2, CF Pages
 │   └── BENCHMARK_REPORT.md         # Generated & reproducible benchmark template
 ├── packages/
-│   └── eventsnap_core/             # Shared Python core (recognition, FAISS, schemas, storage)
+│   └── mysnap_core/             # Shared Python core (recognition, FAISS, schemas, storage)
 │       ├── config.py               # Pydantic settings (.env driven)
 │       ├── logging_setup.py        # Structured JSON/console logging & audit logger
 │       ├── recognition/

@@ -1,4 +1,4 @@
-"""FastAPI application factory for EventSnap AI."""
+"""FastAPI application factory for MY SNAP."""
 
 from __future__ import annotations
 
@@ -8,14 +8,14 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from packages.eventsnap_core.config import Settings, get_settings
-from packages.eventsnap_core.db.base import MetadataStore
-from packages.eventsnap_core.db.store_factory import create_metadata_store
-from packages.eventsnap_core.logging_setup import configure_logging
-from packages.eventsnap_core.recognition.base import FaceRecognitionService
-from packages.eventsnap_core.recognition.factory import create_recognition_service
-from packages.eventsnap_core.storage.base import ObjectStore
-from packages.eventsnap_core.storage.r2_client import create_object_store
+from packages.mysnap_core.config import Settings, get_settings
+from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.db.store_factory import create_metadata_store
+from packages.mysnap_core.logging_setup import configure_logging
+from packages.mysnap_core.recognition.base import FaceRecognitionService
+from packages.mysnap_core.recognition.factory import create_recognition_service
+from packages.mysnap_core.storage.base import ObjectStore
+from packages.mysnap_core.storage.r2_client import create_object_store
 from services.api.queue import LocalSearchQueue, SQSSearchQueue, SearchQueue
 from services.api.rate_limit import SlidingWindowRateLimiter
 from services.api.routers import admin, guest, public

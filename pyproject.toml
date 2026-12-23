@@ -42,9 +42,9 @@ dev = [
 ]
 
 [project.scripts]
-eventsnap-indexer = "services.local_indexer.cli:app"
-eventsnap-api = "services.api.main:run"
-eventsnap-worker = "services.search_worker.worker:main"
+mysnap-indexer = "services.local_indexer.cli:app"
+mysnap-api = "services.api.main:run"
+mysnap-worker = "services.search_worker.worker:main"
 
 [tool.setuptools.packages.find]
 include = ["packages*", "services*"]

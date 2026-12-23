@@ -10,7 +10,7 @@ from typing import Literal
 import faiss
 import numpy as np
 
-from packages.eventsnap_core.recognition.alignment import l2_normalize
+from packages.mysnap_core.recognition.alignment import l2_normalize
 
 IndexType = Literal["flat", "ivf", "hnsw"]
 

@@ -8,9 +8,9 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
-from packages.eventsnap_core.config import Settings
-from packages.eventsnap_core.db.base import MetadataStore
-from packages.eventsnap_core.storage.local_store import LocalObjectStore
+from packages.mysnap_core.config import Settings
+from packages.mysnap_core.db.base import MetadataStore
+from packages.mysnap_core.storage.local_store import LocalObjectStore
 from services.api.auth import get_app_settings, get_db
 
 router = APIRouter(prefix="/api/v1", tags=["public"])
@@ -31,7 +31,7 @@ def public_health(request: Request) -> dict[str, Any]:
     queue = getattr(request.app.state, "queue", None)
     return {
         "status": "ok",
-        "service": "eventsnap-api",
+        "service": "mysnap-api",
         "queue": queue.stats() if queue else {},
         "worker": worker.health() if worker else {"status": "external"},
     }

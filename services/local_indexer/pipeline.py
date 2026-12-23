@@ -15,8 +15,8 @@ from typing import Callable, Iterable, Iterator, Optional
 import numpy as np
 import psutil
 
-from packages.eventsnap_core.config import Settings, get_settings
-from packages.eventsnap_core.db.models import (
+from packages.mysnap_core.config import Settings, get_settings
+from packages.mysnap_core.db.models import (
     AuditLogEntry,
     BoundingBox,
     EventStatus,
@@ -24,12 +24,12 @@ from packages.eventsnap_core.db.models import (
     IndexingStatus,
     Photo,
 )
-from packages.eventsnap_core.db.sqlite_repo import SQLiteMetadataStore
-from packages.eventsnap_core.index.bundle import IndexBundleManager
-from packages.eventsnap_core.index.faiss_store import FaissVectorStore
-from packages.eventsnap_core.logging_setup import get_logger
-from packages.eventsnap_core.recognition.base import DetectedFace, FaceRecognitionService
-from packages.eventsnap_core.storage.base import ObjectStore
+from packages.mysnap_core.db.sqlite_repo import SQLiteMetadataStore
+from packages.mysnap_core.index.bundle import IndexBundleManager
+from packages.mysnap_core.index.faiss_store import FaissVectorStore
+from packages.mysnap_core.logging_setup import get_logger
+from packages.mysnap_core.recognition.base import DetectedFace, FaceRecognitionService
+from packages.mysnap_core.storage.base import ObjectStore
 from services.local_indexer.local_source import SourcePhoto
 from services.local_indexer.thumbnails import (
     compute_file_sha256,
