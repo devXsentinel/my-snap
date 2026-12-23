@@ -1,0 +1,13 @@
+{$MYSNAP_SITE_ADDRESS::80} {
+    request_body {
+        max_size 25MB
+    }
+
+    handle /api/* {
+        reverse_proxy api:8000
+    }
+
+    handle {
+        reverse_proxy web:3000
+    }
+}
